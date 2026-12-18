@@ -442,6 +442,11 @@ export class E2ERoom extends Emitter {
 
 	async createGroupKey(): Promise<boolean> {
 		const span = log.span('createGroupKey');
+		const { publicKey } = e2e;
+		if (!publicKey) {
+			span.error('No public key found');
+			return false;
+		}
 		await this.createNewGroupKey();
 
 		try {
@@ -454,7 +459,7 @@ export class E2ERoom extends Emitter {
 			}
 			throw error;
 		}
-		const myKey = await this.encryptGroupKeyForParticipant(e2e.publicKey!);
+		const myKey = await this.encryptGroupKeyForParticipant(publicKey);
 		if (myKey) {
 			await sdk.rest.post('/v1/e2e.updateGroupKey', {
 				rid: this.roomId,
@@ -531,13 +536,14 @@ export class E2ERoom extends Emitter {
 				}[]
 			> = { [this.roomId]: [] };
 			for (const user of users) {
-				const encryptedGroupKey = await this.encryptGroupKeyForParticipant(user.e2e!.public_key);
+				if (!user.e2e?.public_key) continue;
+				const encryptedGroupKey = await this.encryptGroupKeyForParticipant(user.e2e.public_key);
 				if (!encryptedGroupKey) {
 					span.warn(`Could not encrypt group key for user ${user._id}`);
 					return;
 				}
 				if (decryptedOldGroupKeys) {
-					const oldKeys = await this.encryptOldKeysForParticipant(user.e2e!.public_key, decryptedOldGroupKeys);
+					const oldKeys = await this.encryptOldKeysForParticipant(user.e2e.public_key, decryptedOldGroupKeys);
 					if (oldKeys) {
 						usersSuggestedGroupKeys[this.roomId].push({ _id: user._id, key: encryptedGroupKey, oldKeys });
 						continue;
@@ -595,7 +601,8 @@ export class E2ERoom extends Emitter {
 
 		// Encrypt session key for this user with his/her public key
 		try {
-			const encryptedUserKey = await Rsa.encrypt(userKey, Binary.decode(this.sessionKeyExportedString!));
+			if (!this.sessionKeyExportedString) throw new Error('Missing session key');
+			const encryptedUserKey = await Rsa.encrypt(userKey, Binary.decode(this.sessionKeyExportedString));
 			const encryptedUserKeyToString = PrefixedBase64.encode([this.keyID, encryptedUserKey]);
 			span.info('Group key encrypted for participant');
 			return encryptedUserKeyToString;
@@ -833,14 +840,15 @@ export class E2ERoom extends Emitter {
 			users.map(async (user) => {
 				const { _id, public_key } = user;
 				const key = await this.encryptGroupKeyForParticipant(public_key);
+				if (!key) return;
 				if (decryptedOldGroupKeys) {
 					const oldKeys = await this.encryptOldKeysForParticipant(public_key, decryptedOldGroupKeys);
-					return { _id, key, oldKeys };
+					return { _id, key, oldKeys: oldKeys || undefined };
 				}
-				return { _id, key };
+				return { _id, key, oldKeys: undefined };
 			}),
 		);
 
-		return usersWithKeys;
+		return usersWithKeys.filter((entry) => entry !== undefined);
 	}
 }

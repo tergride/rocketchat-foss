@@ -11,7 +11,8 @@ declare module 'express' {
 }
 declare global {
 	namespace Express {
-		// oxlint-disable-next-line @typescript-eslint/no-empty-interface -- merges with Passport's Express.User
-		interface User extends IUser {}
+		interface User extends Omit<IUser, '_id'> {
+			_id: IUser['_id'];
+		}
 	}
 }

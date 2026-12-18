@@ -4,7 +4,12 @@ import { Rooms, Users } from '@rocket.chat/models';
 import { notifyOnRoomChangedById } from '../../lib/notifyListener';
 
 const isKeysResult = (result: any): result is { public_key: string; private_key: string } => {
-	return result.private_key && result.public_key;
+	return (
+		typeof result?.private_key === 'string' &&
+		result.private_key.length > 0 &&
+		typeof result.public_key === 'string' &&
+		result.public_key.length > 0
+	);
 };
 
 export const setUserPublicAndPrivateKeysMethod = async (

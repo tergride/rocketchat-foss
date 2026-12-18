@@ -283,7 +283,7 @@ API.v1.addRoute(
 			}
 
 			const sentMessages = await Promise.all(
-				this.bodyParams.messages.map(async (message: { msg: string }): Promise<{ username: string; msg: string; ts: number }> => {
+				this.bodyParams.messages.map(async (message: { msg: string }): Promise<{ username: string; msg: string; ts: Date }> => {
 					const messageToSend = {
 						guest,
 						message: {

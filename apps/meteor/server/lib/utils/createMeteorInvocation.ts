@@ -31,7 +31,7 @@ export const createMeteorInvocation = (
 
 	return {
 		applyInvocation: <F extends () => Promise<any>>(action: F): ReturnType<F> => {
-			return DDP._CurrentInvocation.withValue(invocation as any, async () => action()) as ReturnType<F>;
+			return DDP._CurrentInvocation.withValue(invocation as any, action) as ReturnType<F>;
 		},
 	};
 };

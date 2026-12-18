@@ -40,11 +40,11 @@ const getCharset = function (contentType: string, body: Buffer): string {
 	if (detected.confidence > 0.8) {
 		detectedCharset = detected.encoding.toLowerCase();
 	}
-	const m1 = contentType.match(/charset=([\w\-]+)/i);
+	const m1 = contentType.match(/charset=([\w-]+)/i);
 	if (m1) {
 		httpHeaderCharset = m1[1].toLowerCase();
 	}
-	const m2 = binary.match(/<meta\b[^>]*charset=["']?([\w\-]+)/i);
+	const m2 = binary.match(/<meta\b[^>]*charset=["']?([\w-]+)/i);
 	if (m2) {
 		htmlMetaCharset = m2[1].toLowerCase();
 	}
@@ -143,7 +143,7 @@ const getUrlContent = async (urlObj: URL, redirectCount = 5): Promise<OEmbedUrlC
 			compress: true,
 			follow: redirectCount,
 			headers: {
-				'User-Agent': `${settings.get('API_Embed_UserAgent')} Rocket.Chat/${Info.version}`,
+				'User-Agent': `${settings.get<string>('API_Embed_UserAgent')} Rocket.Chat/${Info.version}`,
 				'Accept-Language': settings.get('Language') || 'en',
 				...data.headerOverrides,
 			},
@@ -159,8 +159,9 @@ const getUrlContent = async (urlObj: URL, redirectCount = 5): Promise<OEmbedUrlC
 	let totalSize = 0;
 	const chunks = [];
 	for await (const chunk of response.body) {
-		totalSize += chunk.length;
-		chunks.push(chunk as Buffer);
+		const bytes = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
+		totalSize += bytes.length;
+		chunks.push(bytes);
 
 		if (totalSize > sizeLimit) {
 			log.warn({ msg: 'OEmbed request size exceeded', url });
@@ -293,7 +294,8 @@ const getUrlMetaWithCache = async function (
 
 	if (cache) {
 		log.debug({ msg: 'Found OEmbed metadata in cache for URL', url });
-		return cache.data;
+		const cached: OEmbedUrlWithMetadata | OEmbedUrlContentResult = cache.data;
+		return cached;
 	}
 
 	const data = await getUrlMeta(url, withFragment);
@@ -344,7 +346,7 @@ const rocketUrlParser = async function (message: IMessage): Promise<IMessage> {
 
 	if (
 		(message.attachments && message.attachments.length > 0) ||
-		message.urls.filter((item) => !item.url.includes(settings.get('Site_Url'))).length > MAX_EXTERNAL_URL_PREVIEWS
+		message.urls.filter((item) => !item.url.includes(settings.get<string>('Site_Url'))).length > MAX_EXTERNAL_URL_PREVIEWS
 	) {
 		log.debug({ msg: 'All URLs ignored for OEmbed' });
 		return message;

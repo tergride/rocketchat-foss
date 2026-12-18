@@ -4,10 +4,11 @@
  */
 import { code } from './code';
 import { markdown } from './markdown';
+import type { MarkdownMessage, MarkdownOptions } from './token';
 
 export const original = (
-	message: any,
-	options: { supportSchemesForLink?: string; headers?: boolean; rootUrl?: string } = {
+	message: MarkdownMessage,
+	options: MarkdownOptions = {
 		supportSchemesForLink: 'http,https',
 		headers: true,
 	},

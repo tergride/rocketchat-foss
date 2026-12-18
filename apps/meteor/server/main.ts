@@ -11,12 +11,12 @@ import './lib/http/baseMiddlewares';
 
 import { startRestAPI } from './api/api';
 import { configureServer } from './configuration';
+import { startRocketChat } from '../startRocketChat';
 import { SystemLogger } from './lib/logger/system';
 import { registerServices } from './services/startup';
 import { settings } from './settings';
 import { startup } from './startup';
 import { startCronJobs } from './startup/cron';
-import { startRocketChat } from '../startRocketChat';
 
 import './routes';
 import './lib/realtime/routes';

@@ -1,5 +1,4 @@
 import type { SettingValue } from '@rocket.chat/core-typings';
-import { License } from '../../../community';
 import { Settings } from '@rocket.chat/models';
 import type { SignedSupportedVersions, SupportedVersions } from '@rocket.chat/server-cloud-communication';
 import type { Response } from '@rocket.chat/server-fetch';
@@ -7,6 +6,7 @@ import { serverFetch as fetch } from '@rocket.chat/server-fetch';
 
 import { supportedVersionsChooseLatest } from './supportedVersionsChooseLatest';
 import { supportedVersions as supportedVersionsFromBuild } from '../../../../rocketchat-supported-versions.info';
+import { License } from '../../../community';
 import { settings } from '../../../settings';
 import { updateAuditedBySystem } from '../../../settings/lib/auditedSettingUpdates';
 import { SystemLogger } from '../../logger/system';
@@ -52,7 +52,8 @@ export const handleResponse = async <T>(promise: Promise<Response>) => {
 				throw new Error(request.statusText);
 			}
 
-			return request.json();
+			const data: T = await request.json();
+			return data;
 		})(),
 	);
 };

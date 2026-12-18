@@ -63,16 +63,17 @@ export async function findChatHistory({
 	}
 
 	const extraQuery = await callbacks.run('livechat.applyRoomRestrictions', {}, { userId });
-	const { cursor, totalCount } = LivechatRooms.findPaginatedByVisitorId(
-		visitorId,
-		{
-			sort: sort || { ts: -1 },
-			skip: offset,
-			limit: count,
-			projection: { 'v.token': 0, 'lastMessage.token': 0 },
-		},
-		extraQuery,
-	);
+	const { cursor, totalCount }: { cursor: { toArray(): Promise<IOmnichannelRoom[]> }; totalCount: Promise<number> } =
+		LivechatRooms.findPaginatedByVisitorId(
+			visitorId,
+			{
+				sort: sort || { ts: -1 },
+				skip: offset,
+				limit: count,
+				projection: { 'v.token': 0, 'lastMessage.token': 0 },
+			},
+			extraQuery,
+		);
 
 	const [history, total] = await Promise.all([cursor.toArray(), totalCount]);
 
@@ -118,15 +119,16 @@ export async function searchChats({
 		limit: count,
 	};
 
-	const [total] = await LivechatRooms.findRoomsByVisitorIdAndMessageWithCriteria({
+	const countCursor: { toArray(): Promise<{ count: number }[]> } = LivechatRooms.findRoomsByVisitorIdAndMessageWithCriteria({
 		visitorId,
 		open: closedChatsOnly !== 'true',
 		served: served === 'true',
 		searchText,
 		onlyCount: true,
 		source,
-	}).toArray();
-	const cursor = await LivechatRooms.findRoomsByVisitorIdAndMessageWithCriteria({
+	});
+	const [total] = await countCursor.toArray();
+	const cursor: { toArray(): Promise<IOmnichannelRoom[]> } = await LivechatRooms.findRoomsByVisitorIdAndMessageWithCriteria({
 		visitorId,
 		open: closedChatsOnly !== 'true',
 		served: served === 'true',

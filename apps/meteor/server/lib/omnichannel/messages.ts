@@ -145,8 +145,10 @@ export async function sendMessage({
 	agent?: SelectedAgent;
 }) {
 	const { room, newRoom } = await getRoom(guest, message, roomInfo, agent);
+	const sent = await sendMessageFunc(guest, { ...message, token: guest.token, ...(guest.name && { alias: guest.name }) }, room);
+	if (!sent) throw new ClientSafeError('error-message-not-sent');
 	return {
-		...(await sendMessageFunc(guest, { ...message, token: guest.token, ...(guest.name && { alias: guest.name }) }, room)),
+		...sent,
 		newRoom,
 		showConnecting: showConnecting(),
 	};

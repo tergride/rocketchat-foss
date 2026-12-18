@@ -2,7 +2,6 @@ import { hashLoginToken } from '@rocket.chat/account-utils';
 import { isClientSafeError, ClientSafeError } from '@rocket.chat/core-services';
 import type { IMethodConnection, IUser } from '@rocket.chat/core-typings';
 import type { Router } from '@rocket.chat/http-router';
-import { communityRoute } from '../community';
 import { Logger } from '@rocket.chat/logger';
 import { Sessions, Users } from '@rocket.chat/models';
 import { Random } from '@rocket.chat/random';
@@ -18,6 +17,7 @@ import type { RateLimiterOptionsToCheck } from 'meteor/rate-limit';
 import { RateLimiter } from 'meteor/rate-limit';
 import _ from 'underscore';
 
+import { communityRoute } from '../community';
 import { canBypassRateLimit, checkPermissions, parseDeprecation } from './api.helpers';
 import type {
 	FailureResult,
@@ -426,7 +426,7 @@ export class APIClass<TBasePath extends string = '', TOperations extends Record<
 
 	protected async shouldVerifyRateLimit(route: string, userId?: string): Promise<boolean> {
 		return (
-			rateLimiterDictionary.hasOwnProperty(route) &&
+			Object.hasOwn(rateLimiterDictionary, route) &&
 			settings.get<boolean>('API_Enable_Rate_Limiter') === true &&
 			(process.env.NODE_ENV !== 'development' || settings.get<boolean>('API_Enable_Rate_Limiter_Dev') === true) &&
 			!(userId && (await canBypassRateLimit(userId, rateLimiterDictionary[route].options.bypassPermissions)))
@@ -528,10 +528,10 @@ export class APIClass<TBasePath extends string = '', TOperations extends Record<
 			throw new ClientSafeError('"rateLimiterOptions" must be an object');
 		}
 		if (!rateLimiterOptions.numRequestsAllowed) {
-			throw new ClientSafeError(`You must set "numRequestsAllowed" property in rateLimiter for REST API endpoint: ${routes}`);
+			throw new ClientSafeError(`You must set "numRequestsAllowed" property in rateLimiter for REST API endpoint: ${routes.join(',')}`);
 		}
 		if (!rateLimiterOptions.intervalTimeInMS) {
-			throw new ClientSafeError(`You must set "intervalTimeInMS" property in rateLimiter for REST API endpoint: ${routes}`);
+			throw new ClientSafeError(`You must set "intervalTimeInMS" property in rateLimiter for REST API endpoint: ${routes.join(',')}`);
 		}
 		const addRateLimitRuleToEveryRoute = (routes: string[]) => {
 			routes.forEach((route) => {
@@ -540,7 +540,7 @@ export class APIClass<TBasePath extends string = '', TOperations extends Record<
 					options: rateLimiterOptions,
 				};
 				const rateLimitRule = {
-					IPAddr: (input: any) => input,
+					IPAddr: (input: string) => input,
 					route,
 				};
 				rateLimiterDictionary[route].rateLimiter.addRule(
@@ -774,7 +774,9 @@ export class APIClass<TBasePath extends string = '', TOperations extends Record<
 					Object.assign(_options, extraOptions);
 				}
 				// Add a try/catch for each endpoint
-				const originalAction = (operations[method as keyof Operations<TPathPattern, TOptions>] as Record<string, any>).action;
+				const originalAction: (this: unknown) => Promise<unknown> = (
+					operations[method as keyof Operations<TPathPattern, TOptions>] as Record<string, any>
+				).action;
 
 				if (options.deprecation && shouldBreakInVersion(options.deprecation.version)) {
 					throw new ClientSafeError('error-deprecated', `The endpoint ${route} should be removed`);
@@ -794,7 +796,7 @@ export class APIClass<TBasePath extends string = '', TOperations extends Record<
 							route: api.getFullRouteName(route, this.request.method.toLowerCase()),
 						};
 
-						let result;
+						let result: unknown;
 
 						const connection = { ...generateConnection(this.requestIp, this.request.headers), token: this.token };
 						this.connection = connection;
@@ -808,11 +810,11 @@ export class APIClass<TBasePath extends string = '', TOperations extends Record<
 
 							if (_options.validateParams) {
 								const requestMethod = this.request.method as Method;
-								const validatorFunc =
+								const validatorFunc: ValidateFunction | undefined =
 									typeof _options.validateParams === 'function' ? _options.validateParams : _options.validateParams[requestMethod];
 
 								if (validatorFunc && !validatorFunc(requestMethod === 'GET' ? this.queryParams : this.bodyParams)) {
-									throw new ClientSafeError('error-invalid-params', validatorFunc.errors?.map((error: any) => error.message).join('\n '));
+									throw new ClientSafeError('error-invalid-params', validatorFunc.errors?.map((error) => error.message).join('\n '));
 								}
 							}
 							if (
@@ -993,7 +995,7 @@ export class APIClass<TBasePath extends string = '', TOperations extends Record<
 			{ authRequired: false, userWithoutUsername: true },
 			{
 				async post() {
-					const request = this.request as unknown as Request;
+					const { request } = this;
 					const args = loginCompatibility(this.bodyParams, request);
 
 					const invocation = new DDPCommon.MethodInvocation({
@@ -1001,7 +1003,9 @@ export class APIClass<TBasePath extends string = '', TOperations extends Record<
 					});
 
 					try {
-						const auth = await DDP._CurrentInvocation.withValue(invocation as any, async () => Meteor.callAsync('login', args));
+						const auth = await DDP._CurrentInvocation.withValue(invocation as any, (): Promise<{ id: string; token: string }> =>
+							Meteor.callAsync('login', args),
+						);
 						const user = await Users.findOne(
 							{
 								_id: auth.id,
@@ -1052,7 +1056,7 @@ export class APIClass<TBasePath extends string = '', TOperations extends Record<
 				authRequired: true;
 				response: any;
 			}>,
-		>(this: This): Promise<{ status: string; data: { message: string } }> {
+		>(this: This): Promise<{ statusCode: number; body: { status: string; data: { message: string } } }> {
 			// Remove the given auth token from the user's account
 			const hashedToken = this.token;
 			const tokenLocation = 'services.resume.loginTokens.hashedToken';
@@ -1089,7 +1093,7 @@ export class APIClass<TBasePath extends string = '', TOperations extends Record<
 				},
 			};
 
-			return response;
+			return { statusCode: 200, body: response };
 		};
 
 		/*
@@ -1106,10 +1110,10 @@ export class APIClass<TBasePath extends string = '', TOperations extends Record<
 				async get() {
 					console.warn('Warning: Default logout via GET will be removed in Restivus v1.0. Use POST instead.');
 					console.warn('    See https://github.com/kahmali/meteor-restivus/issues/100');
-					return logout.call(this as any) as any;
+					return logout.call(this as any);
 				},
 				async post() {
-					return logout.call(this as any) as any;
+					return logout.call(this as any);
 				},
 			},
 		);

@@ -325,9 +325,10 @@ export async function testFileUploads(
 			).body[propertyMap[roomType]];
 
 			if (roomType === 'p') {
+				if (!anotherUser.username) throw new Error('Missing username');
 				await addUserToRoom({
 					rid: testRoom._id,
-					usernames: [anotherUser.username!],
+					usernames: [anotherUser.username],
 					type: 'p',
 				});
 			}
@@ -339,8 +340,7 @@ export async function testFileUploads(
 		});
 
 		it('should not allow to confirm a file from another user', { skip: roomType === 'd' }, async () => {
-			let fileId: string;
-			await request
+			const upload = await request
 				.post(api(`rooms.media/${testRoom._id}`))
 				.set(anotherUserCreds)
 				.attach('file', imgURL)
@@ -348,20 +348,19 @@ export async function testFileUploads(
 				.expect(200)
 				.expect((res: Response) => {
 					expect(res.body).to.have.property('success', true);
-					fileId = res.body.file._id;
 				});
+			const fileId: unknown = upload.body.file._id;
+			if (typeof fileId !== 'string') throw new Error('Missing uploaded file ID');
 
 			await request
-				.post(api(`rooms.mediaConfirm/${testRoom._id}/${fileId!}`))
+				.post(api(`rooms.mediaConfirm/${testRoom._id}/${fileId}`))
 				.set(credentials)
 				.expect('Content-Type', 'application/json')
 				.expect(400);
 		});
 
 		it('should not allow to confirm a file that was not uploaded to the same room', async () => {
-			let fileId: string;
-
-			await request
+			const upload = await request
 				.post(api(`rooms.media/${extraRoom._id}`))
 				.set(anotherUserCreds)
 				.attach('file', imgURL)
@@ -369,11 +368,12 @@ export async function testFileUploads(
 				.expect(200)
 				.expect((res: Response) => {
 					expect(res.body).to.have.property('success', true);
-					fileId = res.body.file._id;
 				});
+			const fileId: unknown = upload.body.file._id;
+			if (typeof fileId !== 'string') throw new Error('Missing uploaded file ID');
 
 			await request
-				.post(api(`rooms.mediaConfirm/${testRoom._id}/${fileId!}`))
+				.post(api(`rooms.mediaConfirm/${testRoom._id}/${fileId}`))
 				.set(credentials)
 				.expect('Content-Type', 'application/json')
 				.expect(400);

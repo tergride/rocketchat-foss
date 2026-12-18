@@ -32,13 +32,13 @@ addMigration({
 
 		if (ldapSyncInterval && ldapSyncInterval.value !== oldLdapDefault) {
 			SystemLogger.warn(
-				`The value of the setting 'LDAP background synchronization interval' has changed from "${ldapSyncInterval.value}" to "${newLdapDefault}". Please review your settings.`,
+				`The value of the setting 'LDAP background synchronization interval' has changed from "${JSON.stringify(ldapSyncInterval.value)}" to "${newLdapDefault}". Please review your settings.`,
 			);
 		}
 
 		if (crowdSyncInterval && crowdSyncInterval.value !== oldCrowdDefault) {
 			SystemLogger.warn(
-				`The value of the setting 'CROWD background synchronization interval' has changed from "${crowdSyncInterval.value}" to "${newCrowdDefault}". Please review your settings.`,
+				`The value of the setting 'CROWD background synchronization interval' has changed from "${JSON.stringify(crowdSyncInterval.value)}" to "${newCrowdDefault}". Please review your settings.`,
 			);
 		}
 	},

@@ -11,6 +11,7 @@ import type { Logger } from '@rocket.chat/logger';
 import type { serverFetch } from '@rocket.chat/server-fetch';
 import { wrapExceptions } from '@rocket.chat/tools';
 
+import type { processWebhookMessage } from '../../messages/processWebhookMessage';
 import { incomingLogger, outgoingLogger } from '../logger';
 import type { IScriptClass, CompiledScript } from './definition';
 import { updateHistory } from './updateHistory';
@@ -102,27 +103,8 @@ type OutgoingRequestFromScript = {
 	url?: string;
 	headers?: Record<string, string>;
 	method?: string;
-	message?: {
-		text?: string;
-		channel?: string;
-		attachments?: {
-			color?: string;
-			author_name?: string;
-			author_link?: string;
-			author_icon?: string;
-			title?: string;
-			title_link?: string;
-			text?: string;
-			fields?: {
-				title?: string;
-				value?: string;
-				short?: boolean;
-			}[];
-			image_url?: string;
-			thumb_url?: string;
-		}[];
-	};
-
+	timeout?: number;
+	message?: Parameters<typeof processWebhookMessage>[0];
 	auth?: string;
 	data?: Record<string, any>;
 };
@@ -198,7 +180,13 @@ export abstract class IntegrationScriptEngine<IsIncoming extends boolean> {
 			return request;
 		}
 
-		return this.executeOutgoingScript(integration, 'prepare_outgoing_request', { request }, historyId);
+		const prepared: ProcessedOutgoingRequest = await this.executeOutgoingScript(
+			integration,
+			'prepare_outgoing_request',
+			{ request },
+			historyId,
+		);
+		return prepared;
 	}
 
 	public async processOutgoingResponse({
@@ -223,7 +211,12 @@ export abstract class IntegrationScriptEngine<IsIncoming extends boolean> {
 			},
 		};
 
-		const scriptResult = await this.executeOutgoingScript(integration, 'process_outgoing_response', sandbox, historyId);
+		const scriptResult: false | { content?: string } | undefined = await this.executeOutgoingScript(
+			integration,
+			'process_outgoing_response',
+			sandbox,
+			historyId,
+		);
 
 		if (scriptResult === false) {
 			return scriptResult;
@@ -303,12 +296,12 @@ export abstract class IntegrationScriptEngine<IsIncoming extends boolean> {
 			});
 
 			return result;
-		} catch (err: any) {
+		} catch (err) {
 			await updateHistory({
 				historyId,
 				step: `execute-script-error-running-${method}`,
 				error: true,
-				errorStack: err.stack.replace(/^/gm, '  '),
+				errorStack: (err instanceof Error ? (err.stack ?? err.message) : 'Unknown script error').replace(/^/gm, '  '),
 			});
 			this.logger.error({
 				msg: 'Error running Script in the Integration',

@@ -1,6 +1,6 @@
-import { isAvailableGroup } from '../visibility';
 import { useRouteParameter, useIsPrivilegedSettingsContext, useRouter } from '@rocket.chat/ui-contexts';
 
+import { isAvailableGroup } from '../visibility';
 import EditableSettingsProvider from './EditableSettingsProvider';
 import SettingsGroupSelector from './SettingsGroupSelector';
 import SettingsPage from './SettingsPage';

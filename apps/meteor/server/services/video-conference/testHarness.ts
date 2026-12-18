@@ -133,7 +133,7 @@ export const createService = ({
 			Room: { addUserToRoom: sinon.stub().resolves() },
 		},
 		...overrides,
-	});
+	}) as typeof import('./service');
 
 	const doubles: Partial<Record<ModelName, object>> = {
 		Users: { findOneById: sinon.stub().resolves(null) },

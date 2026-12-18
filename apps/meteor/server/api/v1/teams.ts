@@ -1,4 +1,3 @@
-import { AbacContractError, AbacErrorCode } from '../../community';
 import { Team } from '@rocket.chat/core-services';
 import type { ITeamAutocompleteResult, ITeamMemberInfo } from '@rocket.chat/core-services';
 import type { IRoom, ITeam, IUser, UserStatus } from '@rocket.chat/core-typings';
@@ -30,12 +29,12 @@ import {
 } from '@rocket.chat/rest-typings';
 import { escapeRegExp } from '@rocket.chat/tools';
 
+import { AbacContractError, AbacErrorCode } from '../../community';
 import { canAccessRoomAsync } from '../../lib/authorization';
 import { hasPermissionAsync, hasAtLeastOnePermissionAsync, hasAllPermissionAsync } from '../../lib/authorization/hasPermission';
 import { eraseRoom } from '../../lib/eraseRoom';
 import { assertCanRemoveRoomAbacAttributes, removeRoomAbacAttributes } from '../../lib/rooms/removeRoomAbacAttributes';
 import { removeUserFromRoom } from '../../lib/rooms/removeUserFromRoom';
-import { toAbacAttributeDefinitions } from '../../lib/rooms/toAbacAttributeDefinitions';
 import { effectiveStatusFilter } from '../../lib/statusVisibility/effectiveStatus';
 import { getUsersHiddenFrom, redactHiddenMembers } from '../../lib/statusVisibility/hiddenUsers';
 import type { ExtractRoutesFromAPI } from '../ApiClass';
@@ -170,15 +169,7 @@ const teamsEndpoints = API.v1
 			}
 
 			if (abacAttributes) {
-				if (!false) {
-					throw new AbacContractError(AbacErrorCode.NotEnabled);
-				}
-				if (room?.id) {
-					throw new AbacContractError(AbacErrorCode.AttributesRoomConversion);
-				}
-				if (owner && owner !== this.userId) {
-					throw new AbacContractError(AbacErrorCode.AttributesOwnerMustBeCaller);
-				}
+				throw new AbacContractError(AbacErrorCode.NotEnabled);
 			}
 
 			const { skippedMembers, ...team } = await Team.create(this.userId, {
@@ -189,7 +180,6 @@ const teamsEndpoints = API.v1
 				room: room as Parameters<typeof Team.create>[1]['room'],
 				members,
 				owner,
-				abacAttributes: toAbacAttributeDefinitions(abacAttributes),
 			});
 
 			return API.v1.success({ team, ...(skippedMembers && { skippedMembers }) });
@@ -870,8 +860,3 @@ API.v1.post(
 );
 
 export type TeamsEndpoints = ExtractRoutesFromAPI<typeof teamsEndpoints>;
-
-declare module '@rocket.chat/rest-typings' {
-	// oxlint-disable-next-line @typescript-eslint/no-empty-interface
-	interface Endpoints extends TeamsEndpoints {}
-}

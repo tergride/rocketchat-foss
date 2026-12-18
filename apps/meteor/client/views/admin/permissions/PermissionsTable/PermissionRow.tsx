@@ -10,7 +10,7 @@ import { CONSTANTS } from '../../../../../lib/authorization';
 import { useChangeRole } from '../hooks/useChangeRole';
 
 const getName = (t: TFunction, permission: IPermission): string => {
-	if (permission.level === CONSTANTS.SETTINGS_LEVEL) {
+	if (permission.level === CONSTANTS.SETTINGS_LEVEL && permission.settingId) {
 		let path = '';
 		if (permission.group) {
 			path = `${t(permission.group)} > `;
@@ -18,7 +18,7 @@ const getName = (t: TFunction, permission: IPermission): string => {
 		if (permission.section) {
 			path = `${path}${t(permission.section)} > `;
 		}
-		return `${path}${t(permission.settingId!)}`;
+		return `${path}${t(permission.settingId)}`;
 	}
 
 	return t(permission._id);

@@ -2,8 +2,8 @@ import { isClientSafeError, Presence } from '@rocket.chat/core-services';
 import { Settings } from '@rocket.chat/models';
 import { ajv, validateUnauthorizedErrorResponse, validateForbiddenErrorResponse } from '@rocket.chat/rest-typings';
 
-import { API } from '../api';
 import { saveSettingsBulk } from '../../settings/lib/saveSettingsBulk';
+import { API } from '../api';
 
 API.v1.get(
 	'presence.getConnections',

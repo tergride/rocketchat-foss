@@ -39,7 +39,7 @@ export const addAllUserToRoomFn = async (userId: string, rid: IRoom['_id'], acti
 	}
 
 	await beforeAddUserToRoom(
-		users.map((u) => u.username!),
+		users.map((u) => u.username).filter((username) => username !== undefined),
 		room,
 	);
 

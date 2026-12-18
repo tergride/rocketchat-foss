@@ -201,7 +201,7 @@ export class UserConverter extends RecordConverter<IImportUserRecord, UserConver
 
 		const subset = (source: Record<string, any>, currentPath: string): void => {
 			for (const key in source) {
-				if (!source.hasOwnProperty(key) || source[key] === undefined) {
+				if (!Object.hasOwn(source, key) || source[key] === undefined) {
 					continue;
 				}
 
@@ -254,8 +254,8 @@ export class UserConverter extends RecordConverter<IImportUserRecord, UserConver
 	}
 
 	private buildUserUpdateData(userData: IImportUser): Record<string, any> {
-		return Object.assign(Object.create(null), {
-			$set: Object.assign(Object.create(null), {
+		return Object.assign(Object.create(null) as Record<string, unknown>, {
+			$set: Object.assign(Object.create(null) as Record<string, unknown>, {
 				...(userData.roles && { roles: userData.roles }),
 				...(userData.type && { type: userData.type }),
 				...(userData.statusText && { statusText: userData.statusText }),
@@ -314,7 +314,7 @@ export class UserConverter extends RecordConverter<IImportUserRecord, UserConver
 
 		const localUsername = userData.federated ? undefined : userData.username;
 		if (userData.name || localUsername) {
-			await saveUserIdentity({ _id, name: userData.name, username: localUsername } as Parameters<typeof saveUserIdentity>[0]);
+			await saveUserIdentity({ _id, name: userData.name, username: localUsername });
 		}
 
 		if (userData.importIds.length) {

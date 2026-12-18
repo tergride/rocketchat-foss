@@ -1,16 +1,32 @@
-// This is a JS File that was renamed to TS so it won't lose its git history when converted to TS
-// TODO: Remove the following lint/ts instructions when the file gets properly converted
-/* oxlint-disable-next-line @typescript-eslint/ban-ts-comment */
-// @ts-nocheck
 import { serverFetch as fetch } from '@rocket.chat/server-fetch';
+import { z } from 'zod';
+
+const channel = z.looseObject({ id: z.string(), name: z.string().optional(), is_member: z.boolean().optional() });
+const metadata = z.looseObject({ next_cursor: z.string().optional() }).optional();
+const channelList = z.looseObject({ channels: z.array(channel).optional(), response_metadata: metadata });
+const memberPage = z.object({ ok: z.literal(true), members: z.array(z.string().min(1)), response_metadata: metadata });
+const message = z.looseObject({
+	ts: z.string(),
+	text: z.string().optional(),
+	channel: z.string().optional(),
+	username: z.string().optional(),
+	edited: z.looseObject({ ts: z.string() }).optional(),
+	pinned_to: z.array(z.string()).optional(),
+});
+export type SlackMessage = z.infer<typeof message>;
+const history = z.looseObject({ messages: z.array(message).optional(), has_more: z.boolean().optional() });
+const pins = z.looseObject({ items: z.array(z.looseObject({ message: message.optional() })).optional() });
+const result = z.looseObject({ ok: z.boolean(), ts: z.string().optional() });
 
 export class SlackAPI {
-	constructor(apiOrBotToken) {
+	private readonly token: string;
+
+	constructor(apiOrBotToken: string) {
 		this.token = apiOrBotToken;
 	}
 
-	async getChannels(cursor = null) {
-		let channels = [];
+	async getChannels(cursor?: string): Promise<z.infer<typeof channel>[]> {
+		let channels: z.infer<typeof channel>[] = [];
 		// SECURITY: the URL is a default hardcoded value or an envvar/setting set by an admin. It's safe to disable this check.
 		const request = await fetch('https://slack.com/api/conversations.list', {
 			ignoreSsrfValidation: true,
@@ -24,9 +40,8 @@ export class SlackAPI {
 				...(cursor && { cursor }),
 			},
 		});
-		const response = await request.json();
-
-		if (response && response && Array.isArray(response.channels) && response.channels.length > 0) {
+		const response = channelList.parse(await request.json());
+		if (response.channels?.length) {
 			channels = channels.concat(response.channels);
 			if (response.response_metadata?.next_cursor) {
 				const nextChannels = await this.getChannels(response.response_metadata.next_cursor);
@@ -37,8 +52,8 @@ export class SlackAPI {
 		return channels;
 	}
 
-	async getGroups(cursor = null) {
-		let groups = [];
+	async getGroups(cursor?: string): Promise<z.infer<typeof channel>[]> {
+		let groups: z.infer<typeof channel>[] = [];
 		// SECURITY: the URL is a default hardcoded value or an envvar/setting set by an admin. It's safe to disable this check.
 		const request = await fetch('https://slack.com/api/conversations.list', {
 			ignoreSsrfValidation: true,
@@ -52,9 +67,8 @@ export class SlackAPI {
 				...(cursor && { cursor }),
 			},
 		});
-		const response = await request.json();
-
-		if (response && response && Array.isArray(response.channels) && response.channels.length > 0) {
+		const response = channelList.parse(await request.json());
+		if (response.channels?.length) {
 			groups = groups.concat(response.channels);
 			if (response.response_metadata?.next_cursor) {
 				const nextGroups = await this.getGroups(response.response_metadata.next_cursor);
@@ -65,7 +79,7 @@ export class SlackAPI {
 		return groups;
 	}
 
-	async getRoomInfo(roomId) {
+	async getRoomInfo(roomId: string) {
 		// SECURITY: the URL is a default hardcoded value or an envvar/setting set by an admin. It's safe to disable this check.
 		const request = await fetch(`https://slack.com/api/conversations.info`, {
 			ignoreSsrfValidation: true,
@@ -77,16 +91,15 @@ export class SlackAPI {
 				include_num_members: true,
 			},
 		});
-		const response = await request.json();
-		return response && response && request.status === 200 && request.ok && response.channel;
+		const response = z.object({ channel: channel.optional() }).parse(await request.json());
+		return request.status === 200 && request.ok && response.channel;
 	}
 
-	async getMembers(channelId) {
-		const { num_members } = this.getRoomInfo(channelId);
-		const MAX_MEMBERS_PER_CALL = 100;
-		let members = [];
-		let currentCursor = '';
-		for (let index = 0; index < num_members; index += MAX_MEMBERS_PER_CALL) {
+	async getMembers(channelId: string): Promise<string[]> {
+		const members = new Set<string>();
+		const cursors = new Set<string>();
+		let currentCursor: string | undefined;
+		do {
 			const request = await fetch('https://slack.com/api/conversations.members', {
 				// SECURITY: the URL is a default hardcoded value or an envvar/setting set by an admin. It's safe to disable this check.
 				ignoreSsrfValidation: true,
@@ -95,23 +108,32 @@ export class SlackAPI {
 				},
 				params: {
 					channel: channelId,
-					limit: MAX_MEMBERS_PER_CALL,
+					limit: 100,
 					...(currentCursor && { cursor: currentCursor }),
 				},
 			});
-			const response = await request.json();
-			if (response && response && request.status === 200 && request.ok && Array.isArray(response.members)) {
-				members = members.concat(response.members);
-				const hasMoreItems = response.response_metadata?.next_cursor;
-				if (hasMoreItems) {
-					currentCursor = response.response_metadata.next_cursor;
-				}
+			if (!request.ok || request.status !== 200) {
+				throw new Error('Slack member list request failed');
 			}
-		}
-		return members;
+			const page = memberPage.safeParse(await request.json());
+			if (!page.success) {
+				throw new Error('Invalid Slack member list response');
+			}
+			for (const id of page.data.members) {
+				members.add(id);
+			}
+			currentCursor = page.data.response_metadata?.next_cursor;
+			if (currentCursor) {
+				if (cursors.has(currentCursor)) {
+					throw new Error('Slack returned a repeated member list cursor');
+				}
+				cursors.add(currentCursor);
+			}
+		} while (currentCursor);
+		return [...members];
 	}
 
-	async react(data) {
+	async react(data: Record<string, unknown>) {
 		// SECURITY: the URL is a default hardcoded value or an envvar/setting set by an admin. It's safe to disable this check.
 		const request = await fetch('https://slack.com/api/reactions.add', {
 			ignoreSsrfValidation: true,
@@ -121,11 +143,11 @@ export class SlackAPI {
 			method: 'POST',
 			params: data,
 		});
-		const response = await request.json();
-		return response && request.status === 200 && response && request.ok;
+		const response = result.parse(await request.json());
+		return request.status === 200 && request.ok && response.ok;
 	}
 
-	async removeReaction(data) {
+	async removeReaction(data: Record<string, unknown>) {
 		// SECURITY: the URL is a default hardcoded value or an envvar/setting set by an admin. It's safe to disable this check.
 		const request = await fetch('https://slack.com/api/reactions.remove', {
 			ignoreSsrfValidation: true,
@@ -135,11 +157,11 @@ export class SlackAPI {
 			method: 'POST',
 			params: data,
 		});
-		const response = await request.json();
-		return response && request.status === 200 && response && request.ok;
+		const response = result.parse(await request.json());
+		return request.status === 200 && request.ok && response.ok;
 	}
 
-	async removeMessage(data) {
+	async removeMessage(data: Record<string, unknown>) {
 		// SECURITY: the URL is a default hardcoded value or an envvar/setting set by an admin. It's safe to disable this check.
 		const request = await fetch('https://slack.com/api/chat.delete', {
 			ignoreSsrfValidation: true,
@@ -149,11 +171,11 @@ export class SlackAPI {
 			method: 'POST',
 			params: data,
 		});
-		const response = await request.json();
-		return response && request.status === 200 && response && request.ok;
+		const response = result.parse(await request.json());
+		return request.status === 200 && request.ok && response.ok;
 	}
 
-	async sendMessage(data) {
+	async sendMessage(data: Record<string, unknown>) {
 		// SECURITY: the URL is a default hardcoded value or an envvar/setting set by an admin. It's safe to disable this check.
 		const request = await fetch('https://slack.com/api/chat.postMessage', {
 			ignoreSsrfValidation: true,
@@ -163,10 +185,10 @@ export class SlackAPI {
 			method: 'POST',
 			params: data,
 		});
-		return request.json();
+		return result.parse(await request.json());
 	}
 
-	async updateMessage(data) {
+	async updateMessage(data: Record<string, unknown>) {
 		// SECURITY: the URL is a default hardcoded value or an envvar/setting set by an admin. It's safe to disable this check.
 		const request = await fetch('https://slack.com/api/chat.update', {
 			ignoreSsrfValidation: true,
@@ -176,11 +198,11 @@ export class SlackAPI {
 			method: 'POST',
 			params: data,
 		});
-		const response = await request.json();
-		return response && request.status === 200 && response && request.ok;
+		const response = result.parse(await request.json());
+		return request.status === 200 && request.ok && response.ok;
 	}
 
-	async getHistory(options) {
+	async getHistory(options: Record<string, unknown>) {
 		// SECURITY: the URL is a default hardcoded value or an envvar/setting set by an admin. It's safe to disable this check.
 		const request = await fetch(`https://slack.com/api/conversations.history`, {
 			ignoreSsrfValidation: true,
@@ -189,11 +211,10 @@ export class SlackAPI {
 			},
 			params: options,
 		});
-		const response = await request.json();
-		return response;
+		return history.parse(await request.json());
 	}
 
-	async getPins(channelId) {
+	async getPins(channelId: string) {
 		// SECURITY: the URL is a default hardcoded value or an envvar/setting set by an admin. It's safe to disable this check.
 		const request = await fetch('https://slack.com/api/pins.list', {
 			ignoreSsrfValidation: true,
@@ -204,11 +225,11 @@ export class SlackAPI {
 				channel: channelId,
 			},
 		});
-		const response = await request.json();
-		return response && response && request.status === 200 && request.ok && response.items;
+		const response = pins.parse(await request.json());
+		return request.status === 200 && request.ok && response.items;
 	}
 
-	async getUser(userId) {
+	async getUser(userId: string) {
 		// SECURITY: the URL is a default hardcoded value or an envvar/setting set by an admin. It's safe to disable this check.
 		const request = await fetch('https://slack.com/api/users.info', {
 			ignoreSsrfValidation: true,
@@ -219,11 +240,11 @@ export class SlackAPI {
 				user: userId,
 			},
 		});
-		const response = await request.json();
-		return response && response && request.status === 200 && request.ok && response.user;
+		const response = z.object({ user: z.looseObject({ id: z.string(), name: z.string() }).optional() }).parse(await request.json());
+		return request.status === 200 && request.ok && response.user;
 	}
 
-	static async verifyToken(token) {
+	static async verifyToken(token: string) {
 		// SECURITY: the URL is a default hardcoded value or an envvar/setting set by an admin. It's safe to disable this check.
 		const request = await fetch('https://slack.com/api/auth.test', {
 			ignoreSsrfValidation: true,
@@ -232,11 +253,11 @@ export class SlackAPI {
 			},
 			method: 'POST',
 		});
-		const response = await request.json();
-		return response && response && request.status === 200 && request.ok && response.ok;
+		const response = result.parse(await request.json());
+		return request.status === 200 && request.ok && response.ok;
 	}
 
-	static async verifyAppCredentials({ botToken, appToken }) {
+	static async verifyAppCredentials({ botToken, appToken }: { botToken: string; appToken: string }) {
 		// SECURITY: the URL is a default hardcoded value or an envvar/setting set by an admin. It's safe to disable this check.
 		const request = await fetch('https://slack.com/api/apps.connections.open', {
 			ignoreSsrfValidation: true,
@@ -245,8 +266,8 @@ export class SlackAPI {
 			},
 			method: 'POST',
 		});
-		const response = await request.json();
-		const isAppTokenOk = response && response && request.status === 200 && request.ok && response.ok;
+		const response = result.parse(await request.json());
+		const isAppTokenOk = request.status === 200 && request.ok && response.ok;
 		const isBotTokenOk = await this.verifyToken(botToken);
 		return isAppTokenOk && isBotTokenOk;
 	}

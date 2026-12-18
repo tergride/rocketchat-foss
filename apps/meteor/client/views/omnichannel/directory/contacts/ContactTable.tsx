@@ -22,7 +22,7 @@ import {
 	links,
 } from '@rocket.chat/ui-client';
 import { hashKey } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { Children, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import ContactTableRow from './ContactTableRow';
@@ -113,7 +113,7 @@ function ContactTable() {
 				<GenericTable columns={columns}>
 					<GenericTableHeader>{headers}</GenericTableHeader>
 					<GenericTableBody>
-						<GenericTableLoadingTable headerCells={headers.props.children.filter(Boolean).length} />
+						<GenericTableLoadingTable headerCells={Children.toArray(headers.props.children).length} />
 					</GenericTableBody>
 				</GenericTable>
 			)}

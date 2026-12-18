@@ -13,7 +13,7 @@ import { metrics } from '../metrics';
 
 const isParsedEmail = (email: ParsedMail): email is Required<ParsedMail> => 'date' in email && 'html' in email;
 
-export const processDirectEmail = async function (email: ParsedMail): Promise<void> {
+export const processDirectEmail = async function (email: ParsedMail): Promise<IMessage | false | undefined> {
 	if (!isParsedEmail(email)) {
 		return;
 	}
@@ -31,7 +31,7 @@ export const processDirectEmail = async function (email: ParsedMail): Promise<vo
 
 	let msg = email.text.split('\n\n').join('\n');
 
-	if (msg && msg.length > (settings.get('Message_MaxAllowedSize') as number)) {
+	if (msg && msg.length > settings.get<number>('Message_MaxAllowedSize')) {
 		return;
 	}
 	const emailAdress = email.from.value[0].address;

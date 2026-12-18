@@ -3,12 +3,12 @@ import { Presence, ServiceClassInternal, api } from '@rocket.chat/core-services'
 import type { CalendarEventSource, IUser, ICalendarEvent } from '@rocket.chat/core-typings';
 import { UserStatus } from '@rocket.chat/core-typings';
 import { cronJobs } from '@rocket.chat/cron';
-import { License } from '../../community';
 import { Logger } from '@rocket.chat/logger';
 import type { ImportedCalendarEvent, InsertionModel } from '@rocket.chat/model-typings';
 import { CalendarEvent, Users } from '@rocket.chat/models';
 import type { UpdateResult, DeleteResult } from 'mongodb';
 
+import { License } from '../../community';
 import { getShiftedTime } from './utils/getShiftedTime';
 import { i18n } from '../../lib/i18n';
 import { getUserPreference } from '../../lib/utils/lib/getUserPreference';

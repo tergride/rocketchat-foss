@@ -2,17 +2,13 @@
  * Markdown is a named function that will parse markdown syntax
  * @param {String} msg - The message html
  */
-import type { TokenType, TokenExtra } from '@rocket.chat/core-typings';
+import type { TokenType, TokenExtra, Token } from '@rocket.chat/core-typings';
 import { Random } from '@rocket.chat/random';
 
-type MessageTokens = {
-	tokens?: {
-		token: string;
-		type: TokenType;
-		text: string;
-		extra?: TokenExtra;
-	}[];
-};
+type MessageTokens = { tokens?: Token[] };
+
+export type MarkdownMessage = MessageTokens & { html: string; msg?: string };
+export type MarkdownOptions = { supportSchemesForLink?: string; headers?: boolean; rootUrl?: string };
 
 export const addAsToken = (message: MessageTokens, html: string, type: TokenType, extra?: TokenExtra): string => {
 	if (!message.tokens) {

@@ -49,7 +49,10 @@ class LoginServices extends Emitter<LoginServicesEvents> {
 	}
 
 	private generateServiceButtons(): void {
-		const filtered = this.services.filter(({ service }) => !['saml', 'ldap'].includes(service)).filter((config) => !('showButton' in config) || config.showButton !== false) || [];
+		const filtered =
+			this.services
+				.filter(({ service }) => !['saml', 'ldap'].includes(service))
+				.filter((config) => !('showButton' in config) || config.showButton !== false) || [];
 		const sorted = filtered.sort(({ service: service1 }, { service: service2 }) => service1.localeCompare(service2));
 		this.serviceButtons = sorted.map((service) => {
 			// Remove the appId attribute if present

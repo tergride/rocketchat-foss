@@ -15,7 +15,6 @@ import { useTranslation } from 'react-i18next';
 import { Virtuoso } from 'react-virtuoso';
 
 import OutlookEventItem from './OutlookEventItem';
-
 import { useExternalLink } from '../../../hooks/useExternalLink';
 import { useItemListNavigation } from '../../../hooks/useItemListNavigation';
 import { getErrorMessage } from '../../../lib/errorHandling';
@@ -35,7 +34,8 @@ const OutlookEventsList = ({ onClose, changeRoute }: OutlookEventsListProps) => 
 	const { authEnabled, isError, error } = useOutlookAuthentication();
 
 	const isServerManaged = false;
-	const syncIntervalHours = 0, syncWindowDays = 0;
+	const syncIntervalHours = 0;
+	const syncWindowDays = 0;
 
 	const hasOutlookMethods = isServerManaged || !(isError && error instanceof NotOnDesktopError);
 

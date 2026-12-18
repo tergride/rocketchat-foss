@@ -1,4 +1,3 @@
-import { AbacContractError, AbacErrorCode } from '../../../community';
 import type { IAppServerOrchestrator } from '@rocket.chat/apps';
 import type { GetMessagesOptions, GetRoomsFilters, GetRoomsOptions } from '@rocket.chat/apps/dist/server/bridges/RoomBridge';
 import { RoomBridge, suppliesAbacAttributes } from '@rocket.chat/apps/dist/server/bridges/RoomBridge';
@@ -18,6 +17,7 @@ import { Subscriptions, Users, Rooms, Messages } from '@rocket.chat/models';
 import { ajv } from '@rocket.chat/rest-typings';
 import type { FindOptions, Sort } from 'mongodb';
 
+import { AbacContractError, AbacErrorCode } from '../../../community';
 import { addUserToRoom } from '../../../lib/rooms/addUserToRoom';
 import { deleteRoom } from '../../../lib/rooms/deleteRoom';
 import { removeUserFromRoom } from '../../../lib/rooms/removeUserFromRoom';
@@ -278,7 +278,7 @@ export class AppRoomBridge extends RoomBridge {
 	}
 
 	protected async getDirectByUsernames(usernames: Array<string>, appId: string): Promise<IRoom | undefined> {
-		this.orch.debugLog(`The App ${appId} is getting direct room by usernames: "${usernames}"`);
+		this.orch.debugLog(`The App ${appId} is getting direct room by usernames: "${usernames.join(',')}"`);
 		const room = await Rooms.findDirectRoomContainingAllUsernames(usernames, {});
 		if (!room) {
 			return undefined;
@@ -432,7 +432,7 @@ export class AppRoomBridge extends RoomBridge {
 	}
 
 	protected async removeUsers(roomId: string, usernames: Array<string>, appId: string): Promise<void> {
-		this.orch.debugLog(`The App ${appId} is removing users ${usernames} from room id: ${roomId}`);
+		this.orch.debugLog(`The App ${appId} is removing users ${usernames.join(',')} from room id: ${roomId}`);
 		if (!roomId) {
 			throw new Error('roomId was not provided.');
 		}

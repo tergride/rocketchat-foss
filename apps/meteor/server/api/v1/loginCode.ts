@@ -62,9 +62,4 @@ const loginCodeEndpoints = API.v1.post(
 	},
 );
 
-type LoginCodeEndpoints = ExtractRoutesFromAPI<typeof loginCodeEndpoints>;
-
-declare module '@rocket.chat/rest-typings' {
-	// oxlint-disable-next-line @typescript-eslint/no-empty-interface
-	interface Endpoints extends LoginCodeEndpoints {}
-}
+export type LoginCodeEndpoints = ExtractRoutesFromAPI<typeof loginCodeEndpoints>;

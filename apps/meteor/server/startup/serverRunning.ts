@@ -2,11 +2,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { License } from '../community';
 // import { Users } from '@rocket.chat/models';
 import semver from 'semver';
 
 import { Info } from '../../rocketchat.info';
+import { License } from '../community';
 import { showErrorBox, showSuccessBox, showWarningBox } from '../lib/logger/showBox';
 import { getMongoInfo } from '../lib/utils/functions/getMongoInfo';
 // import { i18n } from '../lib/i18n';
@@ -89,7 +89,7 @@ export const reportServerRunning = async (): Promise<void> => {
 		showSuccessBox('SERVER RUNNING', msg);
 
 		// Deprecation
-		if (!skipMongoDbDeprecationCheck && semver.satisfies(semver.coerce(mongoVersion)!, '<8.0.0')) {
+		if (!skipMongoDbDeprecationCheck && mongoSemver && semver.satisfies(mongoSemver, '<8.0.0')) {
 			msg = [
 				`DEPRECATED: MONGODB VERSION ${mongoVersion}.`,
 				'SUPPORT FOR MONGODB <8.0 WILL BE REMOVED IN ROCKET.CHAT 9.0.0',

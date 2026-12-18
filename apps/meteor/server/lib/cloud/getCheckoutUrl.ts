@@ -41,7 +41,8 @@ export const getCheckoutUrl = async (): Promise<{
 			throw new Error(await response.json());
 		}
 
-		return response.json();
+		const result: { url: string } = await response.json();
+		return result;
 	} catch (err: any) {
 		SystemLogger.error({
 			msg: 'Failed to get Checkout URL with Rocket.Chat Billing Service',

@@ -214,8 +214,7 @@ export abstract class AutoTranslate {
 
 	tokenizeCode(message: IMessage): IMessage {
 		let count = message.tokens?.length || 0;
-		message.html = message.msg;
-		message = Markdown.parseMessageNotEscaped(message);
+		Markdown.parseMessageNotEscaped(Object.assign(message, { html: message.msg }));
 
 		// Some parsers (e. g. Marked) wrap the complete message in a <p> - this is unnecessary and should be ignored with respect to translations
 		message.msg = message.msg.replace(wrappedParagraphRegex, '');
@@ -225,7 +224,9 @@ export abstract class AutoTranslate {
 			if (token.indexOf('notranslate') === -1) {
 				const newToken = `<i class=notranslate>{${count++}}</i>`;
 				message.msg = message.msg.replace(token, newToken);
-				message.tokens ? (message.tokens[tokenIndex].token = newToken) : undefined;
+				if (message.tokens) {
+					message.tokens[tokenIndex].token = newToken;
+				}
 			}
 		}
 

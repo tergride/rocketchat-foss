@@ -78,8 +78,7 @@ const StatusAndPresencePage = ({ tab, canManageCustomStatus, canManageUserPresen
 	) : undefined;
 
 	const contextualBar: { title: string; content: ReactElement } | undefined =
-		(canManageCustomStatus &&
-			context === 'presence-service' && { title: t('Presence_service'), content: <CustomUserStatusService /> }) ||
+		(canManageCustomStatus && context === 'presence-service' && { title: t('Presence_service'), content: <CustomUserStatusService /> }) ||
 		(canManageCustomStatus &&
 			tab === 'custom-status' &&
 			(context === 'new' || context === 'edit') && {

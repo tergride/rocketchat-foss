@@ -40,7 +40,7 @@ export async function updateContactsCustomFields(
 			prev.conflictingFields.push({ field: `customFields.${curr.key}`, value: curr.value });
 			return prev;
 		},
-		{} as Record<string, any>,
+		{} as Record<string, unknown> & Pick<ILivechatContact, 'conflictingFields'>,
 	);
 
 	if (!Object.keys(contactCustomFieldsToUpdate).length) {
@@ -76,7 +76,7 @@ export async function setCustomFields({
 		}
 	}
 
-	let result;
+	let result: boolean | Record<string, unknown> | { modifiedCount: number };
 	if (customField.scope === 'room') {
 		result = await LivechatRooms.updateDataByToken(token, key, value, overwrite);
 	} else {
@@ -96,7 +96,7 @@ export async function setCustomFields({
 		return 0;
 	}
 
-	return result.modifiedCount;
+	return typeof result.modifiedCount === 'number' ? result.modifiedCount : 0;
 }
 
 export async function setMultipleVisitorCustomFields(

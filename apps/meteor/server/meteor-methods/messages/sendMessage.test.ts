@@ -80,6 +80,14 @@ describe('executeSendMessage', () => {
 		expect(messagesFindOneById.called).to.equal(false);
 	});
 
+	it('should reject a missing send result without counting it as a sent message', async () => {
+		sendMessage.resolves(undefined);
+
+		await expect(executeSendMessage(user, { rid: 'room-id', msg: 'hi' })).to.be.rejectedWith(ClientSafeError, '[error-message-not-sent]');
+		sinon.assert.notCalled(messagesSentInc);
+		sinon.assert.notCalled(messagesSentTotalInc);
+	});
+
 	it('should use the server time when neither the message nor extraInfo carries a ts', async () => {
 		const message = { rid: 'room-id', msg: 'hi' };
 

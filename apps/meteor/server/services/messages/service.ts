@@ -42,7 +42,6 @@ export class MessageService extends ServiceClassInternal implements IMessageServ
 
 	private jumpToMessage: BeforeSaveJumpToMessage;
 
-
 	private markdownParser: BeforeSaveMarkdownParser;
 
 	private checkMAC: BeforeSaveCheckMAC;
@@ -141,7 +140,9 @@ export class MessageService extends ServiceClassInternal implements IMessageServ
 	}
 
 	async sendMessageWithValidation(user: IUser, message: Partial<IMessage>, room: Partial<IRoom>, upsert = false): Promise<IMessage> {
-		return sendMessage(user, message, room, { upsert });
+		const sent = await sendMessage(user, message, room, { upsert });
+		if (!sent) throw new Error('Message was not sent');
+		return sent;
 	}
 
 	async deleteMessage(user: IUser, message: IMessage): Promise<void> {

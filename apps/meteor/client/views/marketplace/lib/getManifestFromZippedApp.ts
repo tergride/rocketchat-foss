@@ -23,7 +23,9 @@ function getAppManifest(unzippedAppBuffer: Uint8ArrayObject): AppManifestSchema 
 	}
 
 	try {
-		return JSON.parse(strFromU8(unzippedAppBuffer['app.json']));
+		const manifest: AppManifestSchema = JSON.parse(strFromU8(unzippedAppBuffer['app.json']));
+		if (typeof manifest?.id !== 'string' || typeof manifest.name !== 'string') throw new Error('Invalid app manifest');
+		return manifest;
 	} catch (e) {
 		throw new Error(`Failed to parse app.json: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
 	}

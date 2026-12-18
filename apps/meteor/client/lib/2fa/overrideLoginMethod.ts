@@ -57,13 +57,16 @@ export const overrideLoginMethod = <TArgs extends any[]>(
 	});
 };
 
-export const handleLogin = <TLoginFunction extends (...args: any[]) => Promise<any>>(
+const isLoginCallback = (value: unknown): value is LoginCallback => typeof value === 'function';
+
+export const handleLogin = <TLoginFunction extends (...args: any[]) => Promise<unknown>>(
 	login: TLoginFunction,
 	loginWithTOTP: (...args: [...args: Parameters<TLoginFunction>, code: string]) => ReturnType<TLoginFunction>,
 ) => {
 	return (...args: [...loginArgs: Parameters<TLoginFunction>, callback?: LoginCallback]) => {
-		const loginArgs = args.slice(0, -1) as Parameters<TLoginFunction>;
-		const callback = args.slice(-1)[0] as LoginCallback | undefined;
+		const lastArg: unknown = args.at(-1);
+		const callback = isLoginCallback(lastArg) ? lastArg : undefined;
+		const loginArgs = (callback ? args.slice(0, -1) : args) as Parameters<TLoginFunction>;
 
 		return login(...loginArgs)
 			.catch(async (error: MeteorErrorLike | undefined) => {

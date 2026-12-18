@@ -8,6 +8,4 @@ installDesktopRequire(window, Info);
 
 import('./meteor/login')
 	.then(() => import('./startup'))
-	.then(() =>
-		Promise.all([import('./views/omnichannel'), import('./views/admin'), import('./views/account')]),
-	);
+	.then(() => Promise.all([import('./views/omnichannel'), import('./views/admin'), import('./views/account')]));

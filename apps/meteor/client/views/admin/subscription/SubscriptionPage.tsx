@@ -89,10 +89,11 @@ const SubscriptionPage = () => {
 			return;
 		}
 
-		if (subscriptionSuccess) {
+		const routeName = router.getRouteName();
+		if (subscriptionSuccess && routeName) {
 			router.navigate(
 				{
-					name: router.getRouteName()!,
+					name: routeName,
 					params: Object.fromEntries(Object.entries(router.getSearchParameters()).filter(([key]) => key !== 'subscriptionSuccess')),
 				},
 				{

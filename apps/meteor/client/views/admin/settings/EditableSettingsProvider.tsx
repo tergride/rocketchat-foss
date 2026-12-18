@@ -17,51 +17,45 @@ const EditableSettingsProvider = ({ children }: EditableSettingsProviderProps) =
 
 	const [useEditableSettingsStore] = useState(() =>
 		create<IEditableSettingsState>()((set) => ({
-			state: persistedSettings
-				.filter(isAvailableSetting)
-				.map((persisted): EditableSetting => ({
-					...persisted,
-					changed: false,
-					// TODO: This might not be needed anymore due to implementation of useEditableSettingVisibilityQuery
-					// This was left here to avoid unexpected breaking changes
-					disabled: persisted.blocked || !performSettingQuery(persisted.enableQuery, persistedSettings),
-					invisible: !performSettingQuery(persisted.displayQuery, persistedSettings),
-				})),
+			state: persistedSettings.filter(isAvailableSetting).map((persisted): EditableSetting => ({
+				...persisted,
+				changed: false,
+				// TODO: This might not be needed anymore due to implementation of useEditableSettingVisibilityQuery
+				// This was left here to avoid unexpected breaking changes
+				disabled: persisted.blocked || !performSettingQuery(persisted.enableQuery, persistedSettings),
+				invisible: !performSettingQuery(persisted.displayQuery, persistedSettings),
+			})),
 			initialState: persistedSettings,
 			sync: (newInitialState) => {
 				set(({ state }) => ({
-					state: newInitialState
-						.filter(isAvailableSetting)
-						.map((persisted): EditableSetting => ({
-							...state.find(({ _id }) => _id === persisted._id),
-							...persisted,
-							changed: false,
-							// TODO: This might not be needed anymore due to implementation of useEditableSettingVisibilityQuery
-							// This was left here to avoid unexpected breaking changes
-							disabled: persisted.blocked || !performSettingQuery(persisted.enableQuery, state),
-							invisible: !performSettingQuery(persisted.displayQuery, state),
-						})),
+					state: newInitialState.filter(isAvailableSetting).map((persisted): EditableSetting => ({
+						...state.find(({ _id }) => _id === persisted._id),
+						...persisted,
+						changed: false,
+						// TODO: This might not be needed anymore due to implementation of useEditableSettingVisibilityQuery
+						// This was left here to avoid unexpected breaking changes
+						disabled: persisted.blocked || !performSettingQuery(persisted.enableQuery, state),
+						invisible: !performSettingQuery(persisted.displayQuery, state),
+					})),
 				}));
 			},
 			mutate: (changes) => {
 				set(({ state, initialState }) => ({
-					state: initialState
-						.filter(isAvailableSetting)
-						.map((persisted): EditableSetting => {
-							const current = state.find(({ _id }) => _id === persisted._id);
-							if (!current) throw new Error(`Setting ${persisted._id} not found`);
+					state: initialState.filter(isAvailableSetting).map((persisted): EditableSetting => {
+						const current = state.find(({ _id }) => _id === persisted._id);
+						if (!current) throw new Error(`Setting ${persisted._id} not found`);
 
-							const change = changes.find(({ _id }) => _id === current._id);
+						const change = changes.find(({ _id }) => _id === current._id);
 
-							if (!change) {
-								return current;
-							}
+						if (!change) {
+							return current;
+						}
 
-							return {
-								...current,
-								...change,
-							};
-						}),
+						return {
+							...current,
+							...change,
+						};
+					}),
 				}));
 			},
 		})),

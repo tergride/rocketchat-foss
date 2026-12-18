@@ -1,10 +1,10 @@
 import { api, FederationMatrix, isClientSafeError, ClientSafeError } from '@rocket.chat/core-services';
 import type { IUser, SlashCommandCallbackParams } from '@rocket.chat/core-typings';
 import { isBannedSubscription } from '@rocket.chat/core-typings';
-import { validateFederatedUsername } from '../../community';
 import { Logger } from '@rocket.chat/logger';
 import { Subscriptions, Users, Rooms } from '@rocket.chat/models';
 
+import { validateFederatedUsername } from '../../community';
 import { i18n } from '../../lib/i18n';
 import { slashCommands } from '../../lib/utils/slashCommand';
 import { addUsersToRoomMethod, sanitizeUsername } from '../../meteor-methods/rooms/addUsersToRoom';
@@ -43,7 +43,7 @@ slashCommands.add({
 		}
 
 		// Ensure federated users exist locally before looking them up
-		const federatedUsernames = usernames.filter((u) => validateFederatedUsername(u)) as string[];
+		const federatedUsernames = usernames.filter((u) => validateFederatedUsername(u));
 		if (federatedUsernames.length > 0) {
 			if (FederationActions.shouldPerformFederationAction(room)) {
 				await FederationMatrix.ensureFederatedUsersExistLocally(federatedUsernames);

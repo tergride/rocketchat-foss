@@ -296,9 +296,4 @@ const invites = API.v1
 		},
 	);
 
-type InvitesEndpoints = ExtractRoutesFromAPI<typeof invites>;
-
-declare module '@rocket.chat/rest-typings' {
-	// oxlint-disable-next-line @typescript-eslint/no-empty-interface
-	interface Endpoints extends InvitesEndpoints {}
-}
+export type InvitesEndpoints = ExtractRoutesFromAPI<typeof invites>;

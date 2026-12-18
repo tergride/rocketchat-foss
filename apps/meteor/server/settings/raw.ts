@@ -1,7 +1,7 @@
 import type { SettingValue } from '@rocket.chat/core-typings';
 import { Settings } from '@rocket.chat/models';
 
-const cache = new Map();
+const cache = new Map<string, SettingValue>();
 
 export const setValue = (_id: string, value: SettingValue) => cache.set(_id, value);
 

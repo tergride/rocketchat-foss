@@ -23,7 +23,7 @@ import * as z from 'zod';
  * Rocket.Chat `IUser['type']` <-> Apps-Engine `UserType`.
  * Mirrors `AppUsersConverter._convertUserTypeToEnum`.
  */
-export const UserTypeCodec = z.codec(z.any(), z.any(), {
+export const UserTypeCodec = z.codec(z.string().optional(), z.string().optional(), {
 	decode: (type): string => {
 		switch (type) {
 			case 'user':
@@ -41,7 +41,7 @@ export const UserTypeCodec = z.codec(z.any(), z.any(), {
 		}
 	},
 	// The reverse converter assigns `user.type` straight back onto the document.
-	encode: (type): string => type,
+	encode: (type) => type,
 });
 
 /**
@@ -50,7 +50,7 @@ export const UserTypeCodec = z.codec(z.any(), z.any(), {
  * `console.warn` (which includes the affected user's id/username) stays in the converter, since
  * that context is not available to a standalone codec.
  */
-export const UserStatusConnectionCodec = z.codec(z.any(), z.any(), {
+export const UserStatusConnectionCodec = z.codec(z.string().nullish(), z.string().optional(), {
 	decode: (status): string => {
 		switch (status) {
 			case 'offline':
@@ -68,14 +68,14 @@ export const UserStatusConnectionCodec = z.codec(z.any(), z.any(), {
 				return !status ? UserStatusConnection.OFFLINE : status.toUpperCase();
 		}
 	},
-	encode: (status): string => status,
+	encode: (status) => status,
 });
 
 /**
  * Rocket.Chat `IRoom['t']` <-> Apps-Engine `RoomType`.
  * Mirrors `AppRoomsConverter._convertTypeToApp`. Unknown type characters pass through unchanged.
  */
-export const RoomTypeCodec = z.codec(z.any(), z.any(), {
+export const RoomTypeCodec = z.codec(z.string(), z.string(), {
 	decode: (typeChar): string => {
 		switch (typeChar) {
 			case 'c':
@@ -91,15 +91,15 @@ export const RoomTypeCodec = z.codec(z.any(), z.any(), {
 		}
 	},
 	// `RoomType` values are identical to the stored `t` characters, so the reverse is an identity.
-	encode: (type): string => type,
+	encode: (type) => type,
 });
 
 /**
  * Rocket.Chat `ISetting['type']` <-> Apps-Engine `SettingType`.
  * Mirrors `AppSettingsConverter._convertTypeToApp`. Unknown types pass through unchanged.
  */
-export const SettingTypeCodec = z.codec(z.any(), z.any(), {
-	decode: (type): string => {
+export const SettingTypeCodec = z.codec(z.string().optional(), z.string().optional(), {
+	decode: (type) => {
 		switch (type) {
 			case 'boolean':
 				return SettingType.BOOLEAN;
@@ -119,5 +119,5 @@ export const SettingTypeCodec = z.codec(z.any(), z.any(), {
 				return type;
 		}
 	},
-	encode: (type): string => type,
+	encode: (type) => type,
 });

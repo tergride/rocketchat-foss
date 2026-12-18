@@ -1,8 +1,8 @@
 import { AI_LICENSE_MODULE } from '@rocket.chat/ai-search';
-import { License } from '../../../community';
 import { OAuthApps } from '@rocket.chat/models';
 import { Random } from '@rocket.chat/random';
 
+import { License } from '../../../community';
 import { settings } from '../../../settings/cached';
 
 const GRANT_TYPES = ['authorization_code', 'refresh_token'];

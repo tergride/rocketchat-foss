@@ -94,24 +94,14 @@ const QueueListTable = () => {
 		...paginationProps
 	} = usePagination({ resetKey: queryKey });
 
-	const getUserStatus = (status?: string) => {
-		if (!status) {
-			return t('Offline');
-		}
-
-		switch (status) {
-			case UserStatus.ONLINE:
-				return t('Online');
-			case UserStatus.AWAY:
-				return t('Away');
-			case UserStatus.BUSY:
-				return t('Busy');
-			case UserStatus.OFFLINE:
-				return t('Offline');
-			default:
-				return status;
-		}
+	const statusLabels: Record<string, string> = {
+		[UserStatus.ONLINE]: t('Online'),
+		[UserStatus.AWAY]: t('Away'),
+		[UserStatus.BUSY]: t('Busy'),
+		[UserStatus.OFFLINE]: t('Offline'),
 	};
+	const getUserStatus = (status?: string) =>
+		status && Object.hasOwn(statusLabels, status) ? statusLabels[status] : status || t('Offline');
 
 	const getLivechatQueue = useEndpoint('GET', '/v1/livechat/queue');
 	const { data, isSuccess, isLoading } = usePaginatedQuery({

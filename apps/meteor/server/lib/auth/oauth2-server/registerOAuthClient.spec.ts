@@ -1,7 +1,7 @@
-import { License } from '../../../community';
 import { mockModel } from '@rocket.chat/models/testing';
 
 import { registerOAuthClient } from './registerOAuthClient';
+import { License } from '../../../community';
 import { settings } from '../../../settings/cached';
 
 jest.mock('../../../community', () => ({

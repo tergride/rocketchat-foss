@@ -7,11 +7,13 @@ const { LOG_METHOD_PAYLOAD = 'false', LOG_REST_PAYLOAD = 'false', LOG_REST_METHO
 export const getMethodArgs =
 	LOG_METHOD_PAYLOAD === 'false' && LOG_REST_METHOD_PAYLOADS === 'false'
 		? (): null => null
-		: (method: string, args: any[]): { arguments: any } => {
+		: (method: string, args: (Record<string, unknown> | string | number | boolean | null | undefined)[]): { arguments: any } => {
 				const params = method === 'ufsWrite' ? args.slice(1) : args;
 
 				return {
-					arguments: params.map((arg) => (typeof arg !== 'object' ? arg : omit(arg, 'password', 'msg', 'pass', 'username', 'message'))),
+					arguments: params.map((arg) =>
+						!arg || typeof arg !== 'object' ? arg : omit(arg, 'password', 'msg', 'pass', 'username', 'message'),
+					),
 				};
 			};
 

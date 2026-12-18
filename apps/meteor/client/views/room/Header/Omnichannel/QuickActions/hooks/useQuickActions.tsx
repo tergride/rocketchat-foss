@@ -32,6 +32,8 @@ import { useOmnichannelRoom } from '../../../../contexts/RoomContext';
 import type { QuickActionsActionConfig } from '../../../../lib/quickActions';
 import { QuickActionsEnum } from '../../../../lib/quickActions';
 
+const quickActionsById = new Map<string, QuickActionsEnum>(Object.values(QuickActionsEnum).map((id) => [id, id]));
+
 export const useQuickActions = (): {
 	quickActions: QuickActionsActionConfig[];
 	actionDefault: (actionId: string) => void;
@@ -187,7 +189,7 @@ export const useQuickActions = (): {
 	});
 
 	const handleAction = useStableCallback(async (id: string) => {
-		switch (id) {
+		switch (quickActionsById.get(id)) {
 			case QuickActionsEnum.MoveQueue:
 				setModal(
 					<ReturnChatQueueModal
@@ -201,7 +203,7 @@ export const useQuickActions = (): {
 			case QuickActionsEnum.TranscriptPDF:
 				handleSendTranscriptPDF();
 				break;
-			case QuickActionsEnum.TranscriptEmail:
+			case QuickActionsEnum.TranscriptEmail: {
 				const visitorEmail = await getVisitorEmail();
 
 				if (!visitorEmail) {
@@ -220,12 +222,13 @@ export const useQuickActions = (): {
 					/>,
 				);
 				break;
+			}
 			case QuickActionsEnum.ChatForward:
 				setModal(
 					<ForwardChatModal room={room} showIdleAgents={idleAgentsAllowedForForwarding} onForward={forwardChat} onCancel={closeModal} />,
 				);
 				break;
-			case QuickActionsEnum.CloseChat:
+			case QuickActionsEnum.CloseChat: {
 				const email = await getVisitorEmail();
 				setModal(
 					room.departmentId ? (
@@ -235,6 +238,7 @@ export const useQuickActions = (): {
 					),
 				);
 				break;
+			}
 			case QuickActionsEnum.OnHoldChat:
 				setModal(
 					<PlaceChatOnHoldModal
@@ -274,7 +278,7 @@ export const useQuickActions = (): {
 	const isRoomOverMacLimit = useIsRoomOverMacLimit(room);
 
 	const hasPermissionButtons = (id: string): boolean => {
-		switch (id) {
+		switch (quickActionsById.get(id)) {
 			case QuickActionsEnum.MoveQueue:
 				return !isRoomOverMacLimit && !!roomOpen && canMoveQueue;
 			case QuickActionsEnum.ChatForward:

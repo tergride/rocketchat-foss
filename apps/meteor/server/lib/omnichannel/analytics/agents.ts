@@ -1,5 +1,7 @@
 import { LivechatRooms, LivechatAgentActivity } from '@rocket.chat/models';
 
+import { readAnalyticsRows } from './readAnalyticsRows';
+
 type Params = {
 	start: Date;
 	end: Date;
@@ -10,17 +12,21 @@ export const findAllAverageServiceTimeAsync = async ({ start, end, options = {} 
 	if (!start || !end) {
 		throw new Error('"start" and "end" must be provided');
 	}
-	const total = await LivechatRooms.findAllAverageServiceTimeByAgents({
-		start,
-		end,
-		onlyCount: true,
-	}).toArray();
-	return {
-		agents: await LivechatRooms.findAllAverageServiceTimeByAgents({
+	const total = await readAnalyticsRows<{ total: number }>(
+		LivechatRooms.findAllAverageServiceTimeByAgents({
 			start,
 			end,
-			options,
-		}).toArray(),
+			onlyCount: true,
+		}),
+	);
+	return {
+		agents: await readAnalyticsRows<Record<string, unknown>>(
+			LivechatRooms.findAllAverageServiceTimeByAgents({
+				start,
+				end,
+				options,
+			}),
+		),
 		total: total.length ? total[0].total : 0,
 	};
 };
@@ -29,13 +35,15 @@ export const findAllServiceTimeAsync = async ({ start, end, options = {} }: Para
 	if (!start || !end) {
 		throw new Error('"start" and "end" must be provided');
 	}
-	const total = await LivechatRooms.findAllServiceTimeByAgent({
-		start,
-		end,
-		onlyCount: true,
-	}).toArray();
+	const total = await readAnalyticsRows<{ total: number }>(
+		LivechatRooms.findAllServiceTimeByAgent({
+			start,
+			end,
+			onlyCount: true,
+		}),
+	);
 	return {
-		agents: await LivechatRooms.findAllServiceTimeByAgent({ start, end, options }).toArray(),
+		agents: await readAnalyticsRows<Record<string, unknown>>(LivechatRooms.findAllServiceTimeByAgent({ start, end, options })),
 		total: total.length ? total[0].total : 0,
 	};
 };

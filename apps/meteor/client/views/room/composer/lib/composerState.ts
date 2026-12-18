@@ -40,7 +40,6 @@ export const resolveComposerState = ({
 	isBlockedOrBlocker,
 	isSelectingMessages,
 }: ComposerStateInput): ComposerState => {
-
 	if (isOmnichannel) {
 		return { kind: 'omnichannel' };
 	}

@@ -330,7 +330,8 @@ class RocketChatAssetsClass {
 		}
 
 		const hash = crypto.createHash('sha1').update(file.buffer).digest('hex');
-		const extension = settingValue.url.split('.').pop();
+		const url: string = settingValue.url;
+		const extension = url.split('.').pop();
 
 		assetValue.cache = {
 			path: `assets/${assetKey}.${extension}`,
@@ -384,7 +385,9 @@ export async function addAssetToSetting(asset: string, value: IRocketChatAsset, 
 	if (currentValue && typeof currentValue === 'object' && currentValue.defaultUrl !== getAssetByKey(asset).defaultUrl) {
 		currentValue.defaultUrl = getAssetByKey(asset).defaultUrl;
 
-		(await Settings.updateValueById(key, currentValue)).modifiedCount && void notifyOnSettingChangedById(key);
+		if ((await Settings.updateValueById(key, currentValue)).modifiedCount) {
+			void notifyOnSettingChangedById(key);
+		}
 	}
 }
 

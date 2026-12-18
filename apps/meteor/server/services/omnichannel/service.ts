@@ -1,10 +1,10 @@
 import { ServiceClassInternal } from '@rocket.chat/core-services';
 import type { IOmnichannelService } from '@rocket.chat/core-services';
 import type { AtLeast, IOmnichannelQueue, IOmnichannelRoom } from '@rocket.chat/core-typings';
-import { License } from '../../community';
 import moment from 'moment';
 
 import { OmnichannelQueue } from './queue';
+import { License } from '../../community';
 import { RoutingManager } from '../../lib/omnichannel/RoutingManager';
 import { notifyAgentStatusChanged } from '../../lib/omnichannel/omni-users';
 import { settings } from '../../settings';
@@ -38,17 +38,23 @@ export class OmnichannelService extends ServiceClassInternal implements IOmnicha
 		});
 
 		License.onLimitReached('monthlyActiveContacts', async (): Promise<void> => {
-			this.queueWorker.isRunning() && (await this.queueWorker.stop());
+			if (this.queueWorker.isRunning()) {
+				await this.queueWorker.stop();
+			}
 		});
 
 		License.onValidateLicense(async (): Promise<void> => {
-			RoutingManager.isMethodSet() && (await this.queueWorker.shouldStart());
+			if (RoutingManager.isMethodSet()) {
+				await this.queueWorker.shouldStart();
+			}
 		});
 
 		// NOTE: When there's no license or license is invalid, we fallback to CE behavior
 		// CE behavior means there's no MAC limit, so we start the queue
 		License.onInvalidateLicense(async (): Promise<void> => {
-			this.queueWorker.isRunning() && (await this.queueWorker.shouldStart());
+			if (this.queueWorker.isRunning()) {
+				await this.queueWorker.shouldStart();
+			}
 		});
 	}
 

@@ -1,9 +1,10 @@
 import { getMarkdownLinkRegexes } from './linkRegexes';
+import type { MarkdownMessage, MarkdownOptions } from './token';
 import { addAsToken, isToken, validateAllowedTokens } from './token';
 
-const validateUrl = (url: string, message: any) => {
+const validateUrl = (url: string, message: MarkdownMessage) => {
 	// Don't render markdown inside links
-	if (message?.tokens?.some((token: any) => url.includes(token.token))) {
+	if (message?.tokens?.some((token) => url.includes(token.token))) {
 		return false;
 	}
 
@@ -31,13 +32,17 @@ const getTextWrapper = (marker: string, tagName: string) => (textPrepend: string
 	`${textPrepend}<span class="copyonly">${marker}</span><${tagName}>${wrappedText}</${tagName}><span class="copyonly">${marker}</span>${textAppend}`;
 
 const getRegexReplacer =
-	(replaceFunction: (...args: any[]) => string, getRegex: (marker: string) => RegExp) => (marker: string, tagName: string) => {
+	(
+		replaceFunction: (wrapper: ReturnType<typeof getTextWrapper>, match: string, ...groups: string[]) => string,
+		getRegex: (marker: string) => RegExp,
+	) =>
+	(marker: string, tagName: string) => {
 		const wrapper = getTextWrapper(marker, tagName);
 		// The regex only depends on the marker, so build it once when the parser is
 		// created instead of on every message. Safe with /g because
 		// String.prototype.replace resets lastIndex on each call.
 		const regex = getRegex(marker);
-		return (msg: string) => msg.replace(regex, (...args) => replaceFunction(wrapper, ...args));
+		return (msg: string) => msg.replace(regex, (match: string, ...groups: string[]) => replaceFunction(wrapper, match, ...groups));
 	};
 
 const getParserWithCustomMarker = getRegexReplacer(
@@ -67,10 +72,7 @@ const parseItalic = getRegexReplacer(
 	() => new RegExp('([^\\r\\n\\s~*_]){0,1}(\\_+(?!\\s))([^\\_\\r\\n]+)(\\_+)([^\\r\\n\\s]){0,1}', 'gm'),
 )('_', 'em');
 
-const parseNotEscaped = (
-	message: any,
-	{ supportSchemesForLink, headers, rootUrl }: { supportSchemesForLink: string; headers: boolean; rootUrl: string },
-) => {
+const parseNotEscaped = (message: MarkdownMessage, { supportSchemesForLink, headers, rootUrl }: MarkdownOptions) => {
 	let msg = message.html;
 	if (!message.tokens) {
 		message.tokens = [];
@@ -140,7 +142,7 @@ const parseNotEscaped = (
 		}
 		url = encodeURI(url);
 
-		const target = url.indexOf(rootUrl) === 0 ? '' : '_blank';
+		const target = rootUrl !== undefined && url.indexOf(rootUrl) === 0 ? '' : '_blank';
 		return addAsToken(
 			message,
 			`<a data-title="${url}" href="${url}" title="${title}" target="${target}" rel="noopener noreferrer"><div class="inline-image" style="background-image: url(${url});"></div></a>`,
@@ -156,7 +158,7 @@ const parseNotEscaped = (
 		if (isToken(title) && !validateAllowedTokens(message, title, ['bold', 'italic', 'strike'])) {
 			return match;
 		}
-		const target = url.indexOf(rootUrl) === 0 ? '' : '_blank';
+		const target = rootUrl !== undefined && url.indexOf(rootUrl) === 0 ? '' : '_blank';
 		title = title.replace(/&amp;/g, '&');
 
 		const escapedUrl = encodeURI(url);
@@ -177,13 +179,13 @@ const parseNotEscaped = (
 			return match;
 		}
 		url = encodeURI(url);
-		const target = url.indexOf(rootUrl) === 0 ? '' : '_blank';
+		const target = rootUrl !== undefined && url.indexOf(rootUrl) === 0 ? '' : '_blank';
 		return addAsToken(message, `<a data-title="${url}" href="${url}" target="${target}" rel="noopener noreferrer">${title}</a>`, 'link');
 	});
 	return msg;
 };
 
-export const markdown = (message: any, options: any) => {
+export const markdown = (message: MarkdownMessage, options: MarkdownOptions) => {
 	message.html = parseNotEscaped(message, options);
 	return message;
 };

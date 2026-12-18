@@ -25,7 +25,7 @@ const maskIfNeeded = (settingId: ISetting['_id'], value: SettingValue): SettingV
 		return value;
 	}
 
-	const valueString = String(value);
+	const valueString = value && typeof value === 'object' ? JSON.stringify(value) : String(value);
 	const valueLength = valueString.length;
 
 	let maskedValue: string;
@@ -56,7 +56,8 @@ export const resetAuditedSettingByUser =
 				...actor,
 			},
 		);
-		return fn(key);
+		const result: ReturnType<F> = fn(key);
+		return result;
 	};
 
 export const updateAuditedByUser =
@@ -82,7 +83,8 @@ export const updateAuditedByUser =
 				...actor,
 			},
 		);
-		return fn(key, value, ...rest);
+		const result: ReturnType<F> = fn(key, value, ...rest);
+		return result;
 	};
 
 export const updateAuditedBySystem =
@@ -108,7 +110,8 @@ export const updateAuditedBySystem =
 				...actor,
 			},
 		);
-		return fn(key, value, ...rest);
+		const result: ReturnType<F> = fn(key, value, ...rest);
+		return result;
 	};
 
 export const updateAuditedByApp =
@@ -132,5 +135,6 @@ export const updateAuditedByApp =
 				...actor,
 			},
 		);
-		return fn(key, value, ...rest);
+		const result: ReturnType<F> = fn(key, value, ...rest);
+		return result;
 	};

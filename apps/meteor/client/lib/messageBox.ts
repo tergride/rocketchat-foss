@@ -64,7 +64,7 @@ class MessageBoxActions {
 	}
 
 	getById(id: MessageBoxAction['id']) {
-		return Object.values(this.actions)
+		return Array.from(this.actions.values())
 			.flat()
 			.filter((action) => action.id === id);
 	}

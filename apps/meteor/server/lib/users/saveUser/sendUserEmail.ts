@@ -36,10 +36,14 @@ export async function sendUserEmail(subject: string, html: string, userData: Sav
 	} catch (error) {
 		const errorMessage = typeof error === 'object' && error && 'message' in error ? error.message : '';
 
-		throw new ClientSafeError('error-email-send-failed', `Error trying to send email: ${errorMessage}`, {
-			function: 'RocketChat.saveUser',
-			message: errorMessage,
-		});
+		throw new ClientSafeError(
+			'error-email-send-failed',
+			`Error trying to send email: ${errorMessage instanceof Error ? errorMessage.message : 'unknown error'}`,
+			{
+				function: 'RocketChat.saveUser',
+				message: errorMessage,
+			},
+		);
 	}
 }
 

@@ -1962,11 +1962,12 @@ export class VideoConfService extends ServiceClassInternal implements IVideoConf
 			return;
 		}
 
-		if (!call.messages.started || !call.users.length) {
+		const tmid = call.messages.started;
+		if (!tmid || !call.users.length) {
 			return;
 		}
 
-		await Promise.all(call.users.map(({ _id }) => follow({ tmid: call.messages.started!, uid: _id })));
+		await Promise.all(call.users.map(({ _id }) => follow({ tmid, uid: _id })));
 	}
 
 	private async maybeCreateDiscussion(callId: VideoConference['_id'], createdBy?: IUser): Promise<void> {

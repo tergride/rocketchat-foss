@@ -14,6 +14,20 @@ import { settings } from '../../settings';
  * SlackBridge interfaces between this Rocket installation and a remote Slack installation.
  */
 class SlackBridgeClass {
+	declare apiTokens: string;
+
+	declare botTokens: string;
+
+	declare appTokens: string;
+
+	declare signingSecrets: string;
+
+	declare rocket: RocketAdapter;
+
+	declare slackAdapters: SlackAdapter[];
+
+	declare reactionsMap: Map<string, unknown>;
+
 	constructor() {
 		this.isEnabled = false;
 		this.isLegacyRTM = true;
@@ -25,10 +39,10 @@ class SlackBridgeClass {
 		this.rocket.clearSlackAdapters();
 
 		// Settings that we cache versus looking up at runtime
-		this.apiTokens = false;
-		this.botTokens = false;
-		this.appTokens = false;
-		this.signingSecrets = false;
+		this.apiTokens = '';
+		this.botTokens = '';
+		this.appTokens = '';
+		this.signingSecrets = '';
 		this.aliasFormat = '';
 		this.excludeBotnames = '';
 		this.isReactionsEnabled = true;
@@ -107,7 +121,7 @@ class SlackBridgeClass {
 	async disconnect() {
 		try {
 			if (this.connected === true) {
-				await this.rocket.disconnect();
+				this.rocket.disconnect();
 				await Promise.all(this.slackAdapters.map((slack) => slack.disconnect()));
 				this.slackAdapters = [];
 				this.connected = false;

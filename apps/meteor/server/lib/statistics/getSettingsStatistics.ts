@@ -137,10 +137,8 @@ export const getSettingsStatistics = async (): Promise<ISettingStatisticsObject>
 			return acc;
 		}, {});
 
-		const staticticObject = await setSettingsStatistics(settingsStatistics);
-
-		return staticticObject;
-	} catch (error: any) {
-		return error;
+		return await setSettingsStatistics(settingsStatistics);
+	} catch {
+		return {};
 	}
 };

@@ -295,7 +295,7 @@ export const createDataAPI = ({ rid, tmid }: { rid: IRoom['_id']; tmid: IMessage
 		errorMessage: string,
 	): ((...args: Parameters<TFind>) => Promise<Exclude<Awaited<ReturnType<TFind>>, undefined>>) => {
 		return async (...args) => {
-			const result = await find(...args);
+			const result: Awaited<ReturnType<TFind>> = await find(...args);
 
 			if (!result) {
 				throw new Error(errorMessage);

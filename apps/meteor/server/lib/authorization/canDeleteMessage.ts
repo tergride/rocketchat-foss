@@ -62,7 +62,7 @@ export const canDeleteMessageAsync = async (
 
 		if (blockDeleteInMinutes) {
 			const timeElapsedForMessage = elapsedTime(ts);
-			return timeElapsedForMessage <= blockDeleteInMinutes;
+			return timeElapsedForMessage <= Number(blockDeleteInMinutes);
 		}
 	}
 

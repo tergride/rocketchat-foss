@@ -37,7 +37,7 @@ const UserMenuButton = forwardRef(function UserMenuButton(
 	const userStatusEnabled = useSetting('Accounts_UserStatus_Enabled', true);
 	const adminStatusHidingEnabled = useSetting('Accounts_StatusVisibility_Admin_Enabled', false);
 
-	const getDisplayedStatus = () => {
+	const getDisplayedStatus = (): keyof typeof statusLabels => {
 		if (!userStatusEnabled || (adminStatusHidingEnabled && user?.presenceDisabledByAdmin)) {
 			return 'offline';
 		}
@@ -46,7 +46,7 @@ const UserMenuButton = forwardRef(function UserMenuButton(
 	};
 
 	const displayedStatus = getDisplayedStatus();
-	const statusLabel = t(statusLabels[displayedStatus as keyof typeof statusLabels] ?? 'Loading');
+	const statusLabel = t(statusLabels[displayedStatus] ?? 'Loading');
 	const descriptionId = useId();
 
 	// Announces status changes only: neither the status the page loaded with nor a language change.

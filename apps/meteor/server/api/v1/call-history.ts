@@ -85,7 +85,7 @@ const callHistoryListEndpoints = API.v1.get(
 		authRequired: true,
 	},
 	async function action() {
-		const { offset, count } = await getPaginationItems(this.queryParams as Record<string, string | number | null | undefined>);
+		const { offset, count } = await getPaginationItems(this.queryParams);
 		const { sort } = await this.parseJsonQuery();
 
 		const { direction, state, filter } = this.queryParams;
@@ -111,7 +111,7 @@ const callHistoryListEndpoints = API.v1.get(
 	},
 );
 
-type CallHistoryListEndpoints = ExtractRoutesFromAPI<typeof callHistoryListEndpoints>;
+export type CallHistoryListEndpoints = ExtractRoutesFromAPI<typeof callHistoryListEndpoints>;
 
 type CallHistoryInfo = { historyId: string } | { callId: string };
 
@@ -209,12 +209,4 @@ const callHistoryInfoEndpoints = API.v1.get(
 	},
 );
 
-type CallHistoryInfoEndpoints = ExtractRoutesFromAPI<typeof callHistoryInfoEndpoints>;
-
-declare module '@rocket.chat/rest-typings' {
-	// oxlint-disable-next-line @typescript-eslint/no-empty-interface
-	interface Endpoints extends CallHistoryListEndpoints {}
-
-	// oxlint-disable-next-line @typescript-eslint/no-empty-interface
-	interface Endpoints extends CallHistoryInfoEndpoints {}
-}
+export type CallHistoryInfoEndpoints = ExtractRoutesFromAPI<typeof callHistoryInfoEndpoints>;

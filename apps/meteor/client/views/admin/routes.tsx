@@ -196,7 +196,6 @@ registerAdminRoute('/rooms/:context?/:id?', {
 	component: lazy(() => import('./rooms/RoomsRoute')),
 });
 
-
 registerAdminRoute('/invites', {
 	name: 'invites',
 	component: lazy(() => import('./invites/InvitesRoute')),
@@ -227,11 +226,7 @@ registerAdminRoute('/moderation/:tab?/:context?/:id?', {
 	component: lazy(() => import('./moderation/ModerationConsoleRoute')),
 });
 
-
-
-
 registerAdminRoute('/feature-preview', {
 	name: 'admin-feature-preview',
 	component: lazy(() => import('./featurePreview/AdminFeaturePreviewRoute')),
 });
-

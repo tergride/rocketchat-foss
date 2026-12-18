@@ -11,7 +11,6 @@ import { useForceLogout } from '../hooks/loggedIn/useForceLogout';
 import { useLogoutCleanup } from '../hooks/loggedIn/useLogoutCleanup';
 import { useNotificationUserCalendar } from '../hooks/loggedIn/useNotificationUserCalendar';
 import { useNotifyUser } from '../hooks/loggedIn/useNotifyUser';
-import { useRestrictedRoles } from '../hooks/loggedIn/useRestrictedRoles';
 import { useRootUrlChange } from '../hooks/loggedIn/useRootUrlChange';
 import { useStoreCookiesOnLogin } from '../hooks/loggedIn/useStoreCookiesOnLogin';
 import { useTwoFactorAuthSetupCheck } from '../hooks/loggedIn/useTwoFactorAuthSetupCheck';
@@ -36,7 +35,6 @@ const LoggedInArea = ({ children }: LoggedInAreaProps) => {
 	useForceLogout(user._id);
 	useStoreCookiesOnLogin(user._id);
 	useCustomEmoji();
-	useRestrictedRoles();
 	// These 3 hooks below need to be called in this order due to the way our `setModal` works.
 	// TODO: reevaluate `useSetModal`
 	useFingerprintChange();

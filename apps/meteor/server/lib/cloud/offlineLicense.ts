@@ -1,6 +1,5 @@
-import { License } from '../../community';
-
 import { CloudOfflineLicenseError } from '../../../lib/errors/CloudOfflineLicenseError';
+import { License } from '../../community';
 
 /**
  * Guard for interactive cloud flows (registration, OAuth, billing). Background

@@ -43,5 +43,9 @@ export const confirmViewFiles = async (view: ViewLike, userId: string | undefine
 		return;
 	}
 
-	await Promise.all(getFileInputIds(view).map((fileId) => Uploads.confirmTemporaryFile(fileId, userId)));
+	await Promise.all(
+		getFileInputIds(view)
+			.map((fileId) => Uploads.confirmTemporaryFile(fileId, userId))
+			.filter((confirmation) => confirmation !== undefined),
+	);
 };

@@ -91,8 +91,9 @@ const createNewDdpSdkStream = (
 		.then(() => {
 			if (stopped) return;
 			const sdk = getDdpSdk();
-			subscription = sdk.client.subscribe(`stream-${streamName}`, key, { useCollection: false, args });
+			const currentSubscription = sdk.client.subscribe(`stream-${streamName}`, key, { useCollection: false, args });
 
+			subscription = currentSubscription;
 			// A failure before ready goes through the ready/error path below.
 			subscription.onStop((error) => {
 				if (stopped || !meta.ready) return;
@@ -106,7 +107,7 @@ const createNewDdpSdkStream = (
 				.then(() => {
 					if (stopped) return;
 					meta.ready = true;
-					ee.emit('ready', [undefined, { msg: 'ready', subs: [subscription!.id] }]);
+					ee.emit('ready', [undefined, { msg: 'ready', subs: [currentSubscription.id] }]);
 				})
 				.catch((err) => {
 					if (stopped) return;

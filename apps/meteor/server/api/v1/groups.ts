@@ -1,4 +1,3 @@
-import { AbacContractError, AbacErrorCode } from '../../community';
 import { Team, isClientSafeError, ClientSafeError } from '@rocket.chat/core-services';
 import {
 	type IIntegration,
@@ -35,6 +34,7 @@ import {
 import { isTruthy } from '@rocket.chat/tools';
 import type { Filter } from 'mongodb';
 
+import { AbacContractError, AbacErrorCode } from '../../community';
 import { canAccessRoomAsync, roomAccessAttributes } from '../../lib/authorization';
 import { hasAllPermissionAsync, hasPermissionAsync } from '../../lib/authorization/hasPermission';
 import { eraseRoom } from '../../lib/eraseRoom';
@@ -71,7 +71,7 @@ import { getUserFromParams, getUserListFromParams, getUsernameListFromParams } f
 async function getRoomFromParams(params: { roomId?: string } | { roomName?: string }): Promise<IRoom> {
 	if (
 		(!('roomId' in params) && !('roomName' in params)) ||
-		('roomId' in params && !(params as { roomId?: string }).roomId && 'roomName' in params && !(params as { roomName?: string }).roomName)
+		('roomId' in params && !params.roomId && 'roomName' in params && !(params as { roomName?: string }).roomName)
 	) {
 		throw new ClientSafeError('error-room-param-not-provided', 'The parameter "roomId" or "roomName" is required');
 	}

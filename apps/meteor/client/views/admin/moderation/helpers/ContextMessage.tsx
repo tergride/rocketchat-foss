@@ -1,5 +1,4 @@
-import type { IMessage, MessageReport, MessageAttachment } from '@rocket.chat/core-typings';
-import { isE2EEMessage, isQuoteAttachment } from '@rocket.chat/core-typings';
+import type { IMessage, MessageReport, Serialized } from '@rocket.chat/core-typings';
 import {
 	Message,
 	MessageDivider,
@@ -37,7 +36,7 @@ const ContextMessage = ({
 	onRedirect,
 	onChange,
 }: {
-	message: any;
+	message: Serialized<IMessage>;
 	room: MessageReport['room'];
 	deleted: boolean;
 	onRedirect: (id: IMessage['_id']) => void;
@@ -45,7 +44,7 @@ const ContextMessage = ({
 }) => {
 	const { t } = useTranslation();
 
-	const isEncryptedMessage = isE2EEMessage(message);
+	const isEncryptedMessage = message.t === 'e2e';
 
 	const deleteMessage = useDeleteMessage(message._id, message.rid, onChange);
 	const dismissMsgReport = useDismissMessageAction(message._id);
@@ -60,9 +59,9 @@ const ContextMessage = ({
 
 	const displayName = useUserDisplayName({ name, username });
 
-	const quotes = message?.attachments?.filter(isQuoteAttachment) || [];
-
-	const attachments = message?.attachments?.filter((attachment: MessageAttachment) => !isQuoteAttachment(attachment)) || [];
+	const allAttachments = message.attachments?.map(({ ts, ...rest }) => ({ ...rest, ...(ts && { ts: new Date(ts) }) })) ?? [];
+	const quotes = allAttachments.filter((attachment) => 'message_link' in attachment && attachment.message_link !== undefined);
+	const attachments = allAttachments.filter((attachment) => !('message_link' in attachment) || attachment.message_link === undefined);
 
 	return (
 		<>

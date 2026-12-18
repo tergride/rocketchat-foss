@@ -10,7 +10,9 @@ slashCommands.add({
 	result(err, _result: unknown, params: Record<string, any>) {
 		if ((err as { error?: string } | undefined)?.error === 'error-user-already-in-room') {
 			params.cmd = 'open';
-			params.msg.msg = params.msg.msg.replace('join', 'open');
+			const text: unknown = params.msg?.msg;
+			if (typeof text !== 'string') return;
+			params.msg.msg = text.replace('join', 'open');
 			return void slashCommands.run({ command: 'open', params: params.params, message: params.msg, triggerId: '', userId: params.userId });
 		}
 	},

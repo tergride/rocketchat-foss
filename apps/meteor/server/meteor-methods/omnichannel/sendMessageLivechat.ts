@@ -31,7 +31,7 @@ export const sendMessageLivechat = async ({
 		throw new ClientSafeError('message-length-exceeds-character-limit');
 	}
 
-	return sendMessage({
+	const sent = await sendMessage({
 		guest,
 		message: {
 			_id,
@@ -49,4 +49,5 @@ export const sendMessageLivechat = async ({
 			},
 		},
 	});
+	return Boolean(sent._id);
 };

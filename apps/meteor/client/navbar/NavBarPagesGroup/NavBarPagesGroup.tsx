@@ -12,7 +12,6 @@ const NavBarPagesGroup = () => {
 	const { t } = useTranslation();
 	const { isTablet, isMobile } = useLayout();
 
-
 	return (
 		<NavBarGroup aria-label={t('Pages_and_actions')}>
 			{isTablet && <NavBarPagesStackMenu />}

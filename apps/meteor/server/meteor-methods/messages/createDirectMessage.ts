@@ -1,10 +1,10 @@
 import { ClientSafeError } from '@rocket.chat/core-services';
 import type { ICreateRoomParams } from '@rocket.chat/core-services';
 import type { ICreatedRoom, IUser } from '@rocket.chat/core-typings';
-import { validateFederatedUsername } from '../../community';
 import { Rooms, Users } from '@rocket.chat/models';
 import { normalizeBareJid } from '@rocket.chat/tools';
 
+import { validateFederatedUsername } from '../../community';
 import { hasPermissionAsync } from '../../lib/authorization/hasPermission';
 import { callbacks } from '../../lib/callbacks';
 import { createRoom } from '../../lib/rooms/createRoom';

@@ -105,7 +105,7 @@ class RocketChatIntegrationHandler {
 	isTriggerEnabled(trigger: IOutgoingIntegration): boolean {
 		for (const trig of Object.values(this.triggers)) {
 			if (trig[trigger._id]) {
-				return trig[trigger._id].enabled;
+				return trig[trigger._id].enabled === true;
 			}
 		}
 
@@ -123,12 +123,12 @@ class RocketChatIntegrationHandler {
 		trigger: IOutgoingIntegration;
 		nameOrId?: string;
 		room?: IRoom;
-		message: { channel: string; bot?: Record<string, any>; message: Partial<IMessage> };
-		data: IntegrationData;
+		message: Parameters<typeof processWebhookMessage>[0];
+		data?: { user_name?: string; bot?: boolean | Record<string, unknown> } | null;
 	}): Promise<{ channel: string; message: Partial<IMessage> }[] | undefined> {
 		let user: IUser | null = null;
 		// Try to find the user who we are impersonating
-		if (trigger.impersonateUser) {
+		if (trigger.impersonateUser && data?.user_name) {
 			user = await Users.findOneByUsernameIgnoringCase(data.user_name);
 		}
 
@@ -148,7 +148,7 @@ class RocketChatIntegrationHandler {
 			tmpRoom =
 				(await getRoomByNameOrIdWithOptionToJoin({
 					user,
-					nameOrId: nameOrId || message.channel || trigger.targetRoom || '',
+					nameOrId: nameOrId || (Array.isArray(message.channel) ? message.channel[0] : message.channel) || trigger.targetRoom || '',
 					errorOnEmpty: false,
 				})) || room;
 		} else {
@@ -487,7 +487,7 @@ class RocketChatIntegrationHandler {
 	}
 
 	// Script engine errors are rethrown as client-safe ClientSafeError
-	async wrapScriptEngineCall(getter: () => Promise<any>) {
+	async wrapScriptEngineCall<T>(getter: () => Promise<T>) {
 		return wrapExceptions(getter).catch((error) => {
 			if (error instanceof Error) {
 				throw new ClientSafeError(error.message);
@@ -509,15 +509,9 @@ class RocketChatIntegrationHandler {
 		// Not all triggers/events support triggerWords
 		if (event && outgoingEvents[event].use.triggerWords) {
 			if (trigger.triggerWords && trigger.triggerWords.length > 0) {
-				for (const triggerWord of trigger.triggerWords) {
-					if (!trigger.triggerWordAnywhere && message?.msg.indexOf(triggerWord) === 0) {
-						word = triggerWord;
-						break;
-					} else if (trigger.triggerWordAnywhere && message?.msg.includes(triggerWord)) {
-						word = triggerWord;
-						break;
-					}
-				}
+				word = trigger.triggerWords.find((triggerWord) =>
+					trigger.triggerWordAnywhere ? message?.msg.includes(triggerWord) : message?.msg.startsWith(triggerWord),
+				);
 
 				// Stop if there are triggerWords but none match
 				if (!word) {
@@ -527,7 +521,7 @@ class RocketChatIntegrationHandler {
 			}
 		}
 
-		if (message && message.editedAt && !trigger.runOnEdits) {
+		if (message?.editedAt && !trigger.runOnEdits) {
 			outgoingLogger.debug({ msg: 'Trigger run on edits disabled and message was edited', triggerName: trigger.name });
 			return;
 		}
@@ -572,7 +566,7 @@ class RocketChatIntegrationHandler {
 			return;
 		}
 
-		if (opts.message) {
+		if ('message' in opts && opts.message) {
 			const prepareMessage = await this.sendMessage({ trigger, room, message: opts.message, data });
 			if (!prepareMessage) {
 				await updateHistory({ historyId, step: 'after-prepare-send-message-failed', finished: true });
@@ -591,8 +585,9 @@ class RocketChatIntegrationHandler {
 		}
 
 		// based on HTTP.call implementation
+		opts.headers ??= {};
 		if (opts.auth) {
-			if (opts.auth.indexOf(':') < 0) {
+			if (typeof opts.auth !== 'string' || opts.auth.indexOf(':') < 0) {
 				throw new Error('auth option should be of the form "username:password"');
 			}
 
@@ -616,7 +611,7 @@ class RocketChatIntegrationHandler {
 			{
 				method: opts.method,
 				headers: opts.headers,
-				...(opts.timeout && { timeout: opts.timeout }),
+				...('timeout' in opts && typeof opts.timeout === 'number' && { timeout: opts.timeout }),
 				...(opts.data && { body: opts.data }),
 				// SECURITY: Integrations can only be configured by users with enough privileges. It's ok to disable this check here.
 				ignoreSsrfValidation: true,
@@ -639,7 +634,8 @@ class RocketChatIntegrationHandler {
 					}
 
 					try {
-						return JSON.parse(content);
+						const parsed: (Parameters<typeof processWebhookMessage>[0] & { user_name?: string }) | null = JSON.parse(content);
+						return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
 					} catch (_error) {
 						return null;
 					}
@@ -666,7 +662,7 @@ class RocketChatIntegrationHandler {
 					const resultMessage = await this.sendMessage({
 						trigger,
 						room,
-						message: responseContent,
+						message: typeof responseContent === 'string' ? { text: responseContent } : responseContent,
 						data,
 					});
 
@@ -738,7 +734,7 @@ class RocketChatIntegrationHandler {
 									// 2 second, 4 seconds, 6 seconds, etc
 									waitTime = (tries + 1) * 2 * 1000;
 									break;
-								default:
+								default: {
 									const er = new Error("The integration's retryDelay setting is invalid.");
 									await updateHistory({
 										historyId,
@@ -747,6 +743,7 @@ class RocketChatIntegrationHandler {
 										errorStack: er.stack,
 									});
 									return;
+								}
 							}
 
 							outgoingLogger.info({ msg: 'Retrying integration', integrationName: trigger.name, url, waitTime });

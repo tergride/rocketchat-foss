@@ -1,4 +1,3 @@
-import { License } from '../../community';
 import { serverFetch as fetch } from '@rocket.chat/server-fetch';
 
 import { getRedirectUri } from './getRedirectUri';
@@ -6,6 +5,7 @@ import { CloudWorkspaceAccessTokenError } from './getWorkspaceAccessToken';
 import { workspaceScopes } from './oauthScopes';
 import { removeWorkspaceRegistrationInfo } from './removeWorkspaceRegistrationInfo';
 import { retrieveRegistrationStatus } from './retrieveRegistrationStatus';
+import { License } from '../../community';
 import { settings } from '../../settings';
 import { SystemLogger } from '../logger/system';
 

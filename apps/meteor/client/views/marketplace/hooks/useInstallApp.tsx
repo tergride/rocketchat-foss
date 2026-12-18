@@ -1,4 +1,4 @@
-import type { App, AppPermission } from '@rocket.chat/core-typings';
+import type { AppPermission } from '@rocket.chat/core-typings';
 import { useIsEnterprise } from '@rocket.chat/ui-client';
 import { useRouter, useSetModal, useUpload } from '@rocket.chat/ui-contexts';
 import { useMutation } from '@tanstack/react-query';
@@ -31,25 +31,24 @@ export const useInstallApp = (file: File): { install: () => void; isInstalling: 
 	const { mutate: sendFile } = useMutation({
 		mutationKey: ['apps/installPrivateApp'],
 
-		mutationFn: ({ permissionsGranted, appFile, appId }: { permissionsGranted: AppPermission[]; appFile: File; appId?: string }) => {
+		mutationFn: async ({ permissionsGranted, appFile, appId }: { permissionsGranted: AppPermission[]; appFile: File; appId?: string }) => {
 			const fileData = new FormData();
 			fileData.append('app', appFile, appFile.name);
 			fileData.append('permissions', JSON.stringify(permissionsGranted));
 
-			if (appId) {
-				return uploadUpdateEndpoint(fileData);
-			}
-
-			return uploadAppEndpoint(fileData) as any;
+			const upload = appId ? uploadUpdateEndpoint(fileData) : uploadAppEndpoint(fileData);
+			const { app } = await ('promise' in upload ? upload.promise : upload);
+			if (!app || typeof app !== 'object' || !('id' in app) || typeof app.id !== 'string') throw new Error('Missing installed app ID');
+			return app.id;
 		},
 
-		onSuccess: (data: { app: App }) => {
+		onSuccess: (id) => {
 			router.navigate({
 				name: 'marketplace',
 				params: {
 					context: 'private',
 					page: 'info',
-					id: data.app.id,
+					id,
 				},
 			});
 		},

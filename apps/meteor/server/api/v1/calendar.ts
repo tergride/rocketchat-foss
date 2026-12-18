@@ -1,6 +1,5 @@
 import { Calendar } from '@rocket.chat/core-services';
 import type { ICalendarEvent } from '@rocket.chat/core-typings';
-import { License } from '../../community';
 import {
 	ajv,
 	isCalendarEventListProps,
@@ -13,6 +12,7 @@ import {
 	validateUnauthorizedErrorResponse,
 } from '@rocket.chat/rest-typings';
 
+import { License } from '../../community';
 import { settings } from '../../settings';
 import { API } from '../api';
 

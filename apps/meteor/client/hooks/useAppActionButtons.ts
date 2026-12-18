@@ -12,7 +12,6 @@ export const useAppActionButtons = <TContext extends `${UIActionButtonContext}`>
 	const uid = useUserId();
 	const { status } = useConnectionStatus();
 
-
 	const result = useQuery({
 		queryKey: ['apps', 'actionButtons', status],
 		enabled: status === 'connected',

@@ -9,9 +9,12 @@ import { mappedDecodeAsync } from './mappedData';
 
 // The stored room documents carry many optional/livechat-only fields that are not part of the base
 // `IRoom` union, so the transform inputs are treated as loose records (as the legacy converter did).
-type RoomData = Record<string, any>;
+type RoomData = Record<string, any> & {
+	sysMes?: boolean;
+	v?: { _id: string; phone?: string; lastMessageTs?: Date; [key: string]: unknown };
+};
 
-const mapUserLookup = (user: any) =>
+const mapUserLookup = (user?: { id?: string; _id?: string; name?: string; username?: string }) =>
 	user && {
 		_id: user._id ?? user.id,
 		...(user.username && { username: user.username }),
@@ -140,7 +143,7 @@ async function getVisitor({ visitor: roomVisitor, visitorChannelInfo }: any) {
 		return;
 	}
 
-	const { lastMessageTs, phone } = visitorChannelInfo || {};
+	const { lastMessageTs, phone }: { lastMessageTs?: Date; phone?: string } = visitorChannelInfo || {};
 
 	return {
 		_id: visitor._id,
@@ -149,7 +152,7 @@ async function getVisitor({ visitor: roomVisitor, visitorChannelInfo }: any) {
 		status: visitor.status || 'online',
 		...(visitor.activity?.length && { activity: visitor.activity }),
 		...(lastMessageTs && { lastMessageTs }),
-		...(phone && { phone }),
+		...(!!phone && { phone }),
 	};
 }
 
@@ -214,14 +217,14 @@ async function getDepartment({ department }: any) {
 
 function mapAppRoomBaseFields(room: any): Record<string, unknown> {
 	return {
-		...(room.id && { _id: room.id }),
+		...(!!room.id && { _id: room.id }),
 		...(typeof room.type !== 'undefined' && { t: room.type }),
 		...(typeof room.createdAt !== 'undefined' && { ts: room.createdAt }),
 		...(typeof room.messageCount !== 'undefined' && { msgs: room.messageCount || 0 }),
 		...(typeof room.updatedAt !== 'undefined' && { _updatedAt: room.updatedAt }),
-		...(room.displayName && { fname: room.displayName }),
-		...(room.type !== 'd' && room.slugifiedName && { name: room.slugifiedName }),
-		...(room.members && { members: room.members }),
+		...(!!room.displayName && { fname: room.displayName }),
+		...(room.type !== 'd' && !!room.slugifiedName && { name: room.slugifiedName }),
+		...(!!room.members && { members: room.members }),
 		...(typeof room.isDefault !== 'undefined' && { default: room.isDefault }),
 		...(typeof room.isReadOnly !== 'undefined' && { ro: room.isReadOnly }),
 		...(typeof room.displaySystemMessages !== 'undefined' && { sysMes: room.displaySystemMessages }),
@@ -246,26 +249,26 @@ export async function appRoomToRocketChat(room: any, isPartial = false): Promise
 
 	const contactId = await getContactId(room);
 
-	const newRoom = {
+	const newRoom: Partial<IRoom> = {
 		...mapAppRoomBaseFields(room),
 		...(u && { u }),
 		...(v && { v }),
 		...(departmentId && { departmentId }),
 		...(servedBy && { servedBy }),
 		...(closedBy && { closedBy }),
-		...(room.userIds && { uids: room.userIds }),
+		...(!!room.userIds && { uids: room.userIds }),
 		...(typeof room.isWaitingResponse !== 'undefined' && { waitingResponse: !!room.isWaitingResponse }),
 		...(typeof room.isOpen !== 'undefined' && { open: !!room.isOpen }),
-		...(room.closedAt && { closedAt: room.closedAt }),
-		...(room.lastModifiedAt && { lm: room.lastModifiedAt }),
-		...(room.customFields && { customFields: room.customFields }),
-		...(room.livechatData && { livechatData: room.livechatData }),
+		...(!!room.closedAt && { closedAt: room.closedAt }),
+		...(!!room.lastModifiedAt && { lm: room.lastModifiedAt }),
+		...(!!room.customFields && { customFields: room.customFields }),
+		...(!!room.livechatData && { livechatData: room.livechatData }),
 		...(typeof room.isFederated !== 'undefined' && { federated: room.isFederated }),
 		...(typeof room.federation !== 'undefined' && { federation: room.federation }),
 		...(typeof room.parentRoom !== 'undefined' && { prid: room.parentRoom.id }),
 		...(contactId && { contactId }),
-		...(room._USERNAMES && { _USERNAMES: room._USERNAMES }),
-		...(room.source && {
+		...(!!room._USERNAMES && { _USERNAMES: room._USERNAMES }),
+		...(!!room.source && {
 			source: {
 				...room.source,
 			},
@@ -276,7 +279,7 @@ export async function appRoomToRocketChat(room: any, isPartial = false): Promise
 		Object.assign(newRoom, room._unmappedProperties_);
 	}
 
-	return newRoom as unknown as Partial<IRoom>;
+	return newRoom;
 }
 
 /**
@@ -381,7 +384,7 @@ export function createRoomCodec(orch: IAppServerOrchestrator) {
 					const { lastMessageTs, phone } = v;
 
 					return {
-						...(phone && { phone }),
+						...(!!phone && { phone }),
 						...(lastMessageTs && { lastMessageTs }),
 					};
 				},

@@ -320,11 +320,6 @@ const emojiCustomCreateEndpoints = API.v1
 		},
 	);
 
-type EmojiCustomCreateEndpoints = ExtractRoutesFromAPI<typeof emojiCustomCreateEndpoints>;
+export type EmojiCustomCreateEndpoints = ExtractRoutesFromAPI<typeof emojiCustomCreateEndpoints>;
 
 export type EmojiCustomEndpoints = EmojiCustomCreateEndpoints;
-
-declare module '@rocket.chat/rest-typings' {
-	// oxlint-disable-next-line @typescript-eslint/no-empty-interface
-	interface Endpoints extends EmojiCustomCreateEndpoints {}
-}

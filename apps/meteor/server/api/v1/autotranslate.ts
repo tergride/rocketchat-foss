@@ -201,9 +201,4 @@ const autotranslateEndpoints = API.v1
 		},
 	);
 
-type AutotranslateEndpoints = ExtractRoutesFromAPI<typeof autotranslateEndpoints>;
-
-declare module '@rocket.chat/rest-typings' {
-	// oxlint-disable-next-line @typescript-eslint/no-empty-interface
-	interface Endpoints extends AutotranslateEndpoints {}
-}
+export type AutotranslateEndpoints = ExtractRoutesFromAPI<typeof autotranslateEndpoints>;

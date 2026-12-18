@@ -4,12 +4,13 @@
  */
 import { unescapeHTML } from '@rocket.chat/tools';
 
+import type { MarkdownMessage } from './token';
 import { addAsToken } from './token';
 import hljs, { register } from '../../hljs';
 
-const inlinecode = (message: any) => {
+const inlinecode = (message: MarkdownMessage) => {
 	// Support `text`
-	message.html = message.html.replace(/\`([^`\r\n]+)\`([<_*~]|\B|\b|$)/gm, (match: string, p1: string, p2: string) =>
+	message.html = message.html.replace(/`([^`\r\n]+)`([<_*~]|\B|\b|$)/gm, (match: string, p1: string, p2: string) =>
 		addAsToken(
 			message,
 			`<span class="copyonly">\`</span><span><code class="code-colors inline">${p1}</code></span><span class="copyonly">\`</span>${p2}`,
@@ -19,7 +20,7 @@ const inlinecode = (message: any) => {
 	);
 };
 
-const codeblocks = (message: any) => {
+const codeblocks = (message: MarkdownMessage) => {
 	// Count occurencies of ```
 	const count = (message.html.match(/```/gm) || []).length;
 
@@ -36,7 +37,7 @@ const codeblocks = (message: any) => {
 		for (let index = 0; index < msgParts.length; index++) {
 			// Verify if this part is code
 			const part = msgParts[index];
-			const codeMatch = part.match(/^```[\r\n]*(.*[\r\n\ ]?)[\r\n]*([\s\S]*?)```+?$/);
+			const codeMatch = part.match(/^```[\r\n]*(.*[\r\n ]?)[\r\n]*([\s\S]*?)```+?$/);
 
 			if (codeMatch) {
 				// Process highlight if this part is code
@@ -77,11 +78,15 @@ const codeblocks = (message: any) => {
 	}
 };
 
-export const code = (message: any) => {
-	if (message.html?.trim()) {
+const hasCodeContent = (message: Partial<MarkdownMessage>): message is MarkdownMessage => Boolean(message.html?.trim());
+
+export function code(message: MarkdownMessage): MarkdownMessage;
+export function code(message: Partial<MarkdownMessage>): Partial<MarkdownMessage>;
+export function code(message: Partial<MarkdownMessage>): Partial<MarkdownMessage> {
+	if (hasCodeContent(message)) {
 		codeblocks(message);
 		inlinecode(message);
 	}
 
 	return message;
-};
+}

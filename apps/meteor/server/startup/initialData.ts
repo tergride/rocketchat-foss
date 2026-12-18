@@ -53,7 +53,7 @@ export async function insertAdminUserFromEnv() {
 				let nameValidation;
 
 				try {
-					nameValidation = new RegExp(`^${settings.get('UTF8_User_Names_Validation')}$`);
+					nameValidation = new RegExp(`^${settings.get<string>('UTF8_User_Names_Validation')}$`);
 				} catch (error) {
 					nameValidation = new RegExp('^[0-9a-zA-Z-_.]+$');
 				}
@@ -121,8 +121,9 @@ export const insertInitialData = async (): Promise<void> => {
 			await Rooms.createWithIdTypeAndNameIfNotExists('GENERAL', 'c', 'general', { default: true });
 		}
 
-		(await Settings.updateValueById('Initial_Channel_Created', true)).modifiedCount &&
+		if ((await Settings.updateValueById('Initial_Channel_Created', true)).modifiedCount) {
 			void notifyOnSettingChangedById('Initial_Channel_Created');
+		}
 	}
 
 	try {
@@ -198,8 +199,9 @@ export const insertInitialData = async (): Promise<void> => {
 		if (settings.get('Show_Setup_Wizard') === 'pending') {
 			console.log('Setting Setup Wizard to "in_progress" because, at least, one admin was found');
 
-			(await Settings.updateValueById('Show_Setup_Wizard', 'in_progress')).modifiedCount &&
+			if ((await Settings.updateValueById('Show_Setup_Wizard', 'in_progress')).modifiedCount) {
 				void notifyOnSettingChangedById('Show_Setup_Wizard');
+			}
 		}
 	}
 
@@ -208,7 +210,7 @@ export const insertInitialData = async (): Promise<void> => {
 	if (process.env.TEST_MODE === 'true' || process.env.TEST_MODE === 'api') {
 		console.log(colors.green('Inserting admin test user:'));
 
-		const adminUser: Omit<IUser, 'createdAt' | 'roles' | '_updatedAt'> = {
+		const adminUser = {
 			_id: 'rocketchat.internal.admin.test',
 			name: 'RocketChat Internal Admin Test',
 			username: 'rocketchat.internal.admin.test',
@@ -223,18 +225,18 @@ export const insertInitialData = async (): Promise<void> => {
 			utcOffset: 0,
 			active: true,
 			type: 'user',
-		};
+		} satisfies Omit<IUser, 'createdAt' | 'roles' | '_updatedAt'>;
 
 		console.log(colors.green(`Name: ${adminUser.name}`));
-		console.log(colors.green(`Email: ${adminUser.emails![0].address}`));
+		console.log(colors.green(`Email: ${adminUser.emails[0].address}`));
 		console.log(colors.green(`Username: ${adminUser.username}`));
 		console.log(colors.green(`Password: ${adminUser._id}`));
 
-		if (await Users.findOneByEmailAddress(adminUser.emails![0].address)) {
-			throw new ClientSafeError(`Email ${adminUser.emails![0].address} already exists`, "Rocket.Chat can't run in test mode");
+		if (await Users.findOneByEmailAddress(adminUser.emails[0].address)) {
+			throw new ClientSafeError(`Email ${adminUser.emails[0].address} already exists`, "Rocket.Chat can't run in test mode");
 		}
 
-		if (!(await checkUsernameAvailability(adminUser.username!))) {
+		if (!(await checkUsernameAvailability(adminUser.username))) {
 			throw new ClientSafeError(`Username ${adminUser.username} already exists`, "Rocket.Chat can't run in test mode");
 		}
 
@@ -245,8 +247,9 @@ export const insertInitialData = async (): Promise<void> => {
 		await addUserRolesAsync(adminUser._id, ['admin']);
 
 		if (settings.get('Show_Setup_Wizard') === 'pending') {
-			(await Settings.updateValueById('Show_Setup_Wizard', 'in_progress')).modifiedCount &&
+			if ((await Settings.updateValueById('Show_Setup_Wizard', 'in_progress')).modifiedCount) {
 				void notifyOnSettingChangedById('Show_Setup_Wizard');
+			}
 		}
 
 		await addUserToDefaultChannels(adminUser as IUser, true);

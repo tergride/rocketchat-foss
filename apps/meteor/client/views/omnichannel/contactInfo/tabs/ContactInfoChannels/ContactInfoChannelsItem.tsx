@@ -18,14 +18,15 @@ const ContactInfoChannelsItem = ({ visitor, details, blocked, lastChat }: Contac
 	const { data: visitorData } = useVisitorInfo(visitor.visitorId);
 
 	const channelLabel = useMemo(() => {
-		const phone = getSourceLabel(details);
+		const phone: unknown = getSourceLabel(details);
 		const externalId = details?.id ? visitorData?.externalIds?.find((e) => e.appId === details.id) : undefined;
-		const username = externalId?.metadata?.username;
+		const username: unknown = externalId?.metadata?.username;
 
-		if (typeof username === 'string' && phone) {
+		if (typeof username === 'string' && typeof phone === 'string' && phone) {
 			return `${username} - ${phone}`;
 		}
-		return typeof username === 'string' ? username : phone;
+		if (typeof username === 'string') return username;
+		return typeof phone === 'string' ? phone : undefined;
 	}, [visitorData?.externalIds, details, getSourceLabel]);
 
 	return (

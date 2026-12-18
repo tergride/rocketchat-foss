@@ -9,9 +9,13 @@ import { onceTransactionCommitedSuccessfully } from '../../database/utils';
 import { settings } from '../../settings';
 import { notifyOnSubscriptionChangedByUserIdAndRoomType } from '../notifyListener';
 
+type ModifyRecordField =
+	{ field: Parameters<Updater<IUser>['addToSet']>[0]; array: true } | { field: Parameters<Updater<IUser>['set']>[0]; array?: false };
+
 const getCustomFieldsMeta = function (customFieldsMeta: string) {
 	try {
-		return JSON.parse(customFieldsMeta);
+		const fields: Record<string, { modifyRecordField?: ModifyRecordField }> = JSON.parse(customFieldsMeta);
+		return fields;
 	} catch (e) {
 		throw new ClientSafeError('error-invalid-customfield-json', 'Invalid JSON for Custom Fields');
 	}

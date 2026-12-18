@@ -1,11 +1,11 @@
 import type { IStats } from '@rocket.chat/core-typings';
-import { License } from '../../../community';
 import type { Logger } from '@rocket.chat/logger';
 import { Statistics } from '@rocket.chat/models';
 import { serverFetch as fetch } from '@rocket.chat/server-fetch';
 import { tracerSpan } from '@rocket.chat/tracing';
 
 import { Info } from '../../../../rocketchat.info';
+import { License } from '../../../community';
 import { shouldReportStatistics } from '../../../cron/usageReport';
 import { getWorkspaceAccessToken } from '../../cloud';
 import { getWorkspaceURL } from '../../utils/getURL';
@@ -27,7 +27,7 @@ async function sendStats(logger: Logger, cronStatistics: IStats): Promise<string
 			ignoreSsrfValidation: true,
 		});
 
-		const { statsToken } = await response.json();
+		const { statsToken }: { statsToken?: string } = await response.json();
 
 		if (statsToken != null) {
 			await Statistics.updateOne({ _id: cronStatistics._id }, { $set: { statsToken } });
@@ -50,7 +50,7 @@ export async function sendUsageReport(logger: Logger): Promise<string | undefine
 
 		const currentVersion = Info.version;
 
-		if (last && last.version === currentVersion) {
+		if (last?.version === currentVersion) {
 			const yesterday = new Date();
 			yesterday.setDate(yesterday.getDate() - 1);
 

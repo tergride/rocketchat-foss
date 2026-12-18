@@ -7,7 +7,13 @@ export function truncate(str: string, length: number): string {
 
 function makeString(object: unknown): string {
 	if (!object) return '';
-	return String(object);
+	if (Array.isArray(object)) return object.join(',');
+	if (object instanceof Date) return object.toString();
+	if (typeof object === 'object') return Object.prototype.toString.call(object);
+	if (typeof object === 'string') return object;
+	if (typeof object === 'boolean' || typeof object === 'number' || typeof object === 'bigint' || typeof object === 'symbol')
+		return object.toString();
+	return '';
 }
 
 function defaultToWhiteSpace(characters: unknown): string {

@@ -1,10 +1,7 @@
 import proxyquire from 'proxyquire';
 
-export type MarkdownToken = { token: string; type?: string; text: string; noHtml?: string };
-
-export type ParsedMessage = { html?: string; msg?: string; tokens?: MarkdownToken[] };
-
-export type MarkdownOptions = { supportSchemesForLink?: string; headers?: boolean; rootUrl?: string };
+export type { Token as MarkdownToken } from '@rocket.chat/core-typings';
+export type { MarkdownMessage as ParsedMessage, MarkdownOptions } from '../../../../lib/markdown/parser/original/token';
 
 const mocks = {};
 
@@ -16,9 +13,9 @@ export const { filterMarkdown } = proxyquire
 	.noCallThru()
 	.load('../../../../lib/markdown/parser/filtered/filtered', mocks) as typeof import('../../../../lib/markdown/parser/filtered/filtered');
 
-export const { original } = proxyquire.noCallThru().load('../../../../lib/markdown/parser/original/original', mocks) as {
-	original: (message: ParsedMessage, options?: MarkdownOptions) => ParsedMessage;
-};
+export const { original } = proxyquire
+	.noCallThru()
+	.load('../../../../lib/markdown/parser/original/original', mocks) as typeof import('../../../../lib/markdown/parser/original/original');
 
 export const { code } = proxyquire
 	.noCallThru()

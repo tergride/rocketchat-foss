@@ -1,11 +1,11 @@
 import { ServiceStarter } from '@rocket.chat/core-services';
 import { LivechatInquiryStatus, type InquiryWithAgentInfo, type IOmnichannelQueue } from '@rocket.chat/core-typings';
-import { License } from '../../community';
 import { LivechatInquiry, LivechatRooms } from '@rocket.chat/models';
 import { tracerSpan } from '@rocket.chat/tracing';
 
 import { queueLogger } from './logger';
 import { getOmniChatSortQuery } from '../../../lib/livechat/inquiries';
+import { License } from '../../community';
 import { metrics } from '../../lib/metrics';
 import { notifyOnLivechatInquiryChangedByRoom } from '../../lib/notifyListener';
 import { dispatchAgentDelegated } from '../../lib/omnichannel/Helper';
@@ -126,7 +126,7 @@ export class OmnichannelQueue implements IOmnichannelQueue {
 				return;
 			}
 
-			const result = await this.processWaitingQueue(queue, nextInquiry as InquiryWithAgentInfo);
+			const result = await this.processWaitingQueue(queue, nextInquiry);
 
 			if (!result) {
 				queueLogger.debug({ msg: 'Inquiry not taken. Unlocking and re-queueing', inquiry: nextInquiry._id });

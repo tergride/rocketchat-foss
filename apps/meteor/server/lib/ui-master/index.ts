@@ -1,4 +1,5 @@
 import type { ISettingColor } from '@rocket.chat/core-typings';
+import { SettingEditor } from '@rocket.chat/core-typings';
 import { Settings } from '@rocket.chat/models';
 import { escapeHTML } from '@rocket.chat/tools';
 
@@ -125,7 +126,8 @@ const renderDynamicCssList = withDebouncing({ wait: 500 })(async () => {
 	const css = colors
 		.filter((color): color is ISettingColor => !!color?.value)
 		.map(({ _id, value, editor }) => {
-			if (editor === 'expression') {
+			if (typeof value !== 'string') return '';
+			if (editor === SettingEditor.EXPRESSION) {
 				return `--${_id.replace('theme-color-', '')}: var(--${value});`;
 			}
 			return `--${_id.replace('theme-color-', '')}: ${value};`;

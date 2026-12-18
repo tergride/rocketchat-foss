@@ -55,7 +55,7 @@ export const useOmnichannelPrioritiesConfig = (level: LivechatPriorityWeight, sh
 			return '';
 		}
 
-		return dirty ? name : t(i18n!);
+		return dirty || !i18n ? name : t(i18n);
 	}, [level, priorities, t]);
 
 	if (!showUnprioritized && level === LivechatPriorityWeight.NOT_SPECIFIED) {

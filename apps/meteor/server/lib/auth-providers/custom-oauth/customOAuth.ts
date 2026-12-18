@@ -1,15 +1,14 @@
 import { LDAP, ClientSafeError } from '@rocket.chat/core-services';
 import type { IUser, OAuthConfiguration } from '@rocket.chat/core-typings';
-import { License } from '../../../community';
 import { Logger } from '@rocket.chat/logger';
 import { Users } from '@rocket.chat/models';
 import { capitalize, isAbsoluteURL } from '@rocket.chat/tools';
 import { Accounts } from 'meteor/accounts-base';
-import type { DoneCallback } from 'passport';
 import type { VerifyFunction, StrategyOptions } from 'passport-oauth2';
 import { Strategy } from 'passport-oauth2';
 
 import { normalizers, fromTemplate, renameInvalidProperties } from './transform_helpers';
+import { License } from '../../../community';
 import { client } from '../../../database/utils';
 import { settings } from '../../../settings/cached';
 import { callbacks } from '../../callbacks';
@@ -230,10 +229,11 @@ export class CustomOAuthStrategy extends Strategy {
 
 		identity.displayName = identity.name || identity.displayName;
 
-		return renameInvalidProperties(identity);
+		const normalized: Record<string, unknown> = renameInvalidProperties(identity);
+		return normalized;
 	}
 
-	override userProfile(accessToken: string, done: DoneCallback) {
+	override userProfile(accessToken: string, done: Parameters<Strategy['userProfile']>[1]) {
 		if (!this.identityPath) {
 			return done(new Error(`identityPath is required for ${this.name} custom oauth`));
 		}
@@ -255,7 +255,11 @@ export class CustomOAuthStrategy extends Strategy {
 				normalizedIdentity._OAuthCustom = true;
 				return done(null, normalizedIdentity);
 			} catch (e) {
-				return done(new Error(`Failed to parse identity from ${this.name} at ${this.identityPath}. ${e}`));
+				return done(
+					new Error(
+						`Failed to parse identity from ${this.name} at ${this.identityPath}. ${e instanceof Error ? e.message : 'Invalid response'}`,
+					),
+				);
 			}
 		});
 	}

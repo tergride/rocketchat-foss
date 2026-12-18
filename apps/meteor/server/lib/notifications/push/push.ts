@@ -1,5 +1,4 @@
 import type { IPushToken, RequiredField, Optional, IPushNotificationConfig } from '@rocket.chat/core-typings';
-import { License } from '../../../community';
 import { PushToken } from '@rocket.chat/models';
 import { ajv } from '@rocket.chat/rest-typings';
 import type { ExtendedFetchOptions } from '@rocket.chat/server-fetch';
@@ -11,6 +10,7 @@ import { initAPN, sendAPN, shutdownAPN } from './apn';
 import type { PushOptions, PendingPushNotification } from './definition';
 import { sendFCM } from './fcm';
 import { logger } from './logger';
+import { License } from '../../../community';
 import { settings } from '../../../settings';
 import { getWorkspaceURL } from '../../utils/getURL';
 
@@ -216,7 +216,7 @@ class PushClass {
 				userTokens: pushToken.tokenValue,
 				notification,
 				_removeToken: this.removeToken,
-				options: sendGCMOptions as RequiredField<PushOptions, 'gcm'>,
+				options: sendGCMOptions,
 			});
 			return;
 		}

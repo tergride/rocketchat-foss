@@ -47,5 +47,6 @@ export const twoFactorRequired = <TFunction extends (this: any, ...args: any) =>
 			await checkCodeForUser({ user: this.userId, connection: this.connection || undefined, options });
 		}
 
-		return fn.apply(this, args);
+		const result: Promise<unknown> = fn.apply(this, args);
+		return result;
 	} as (this: ThisParameterType<TFunction>, ...args: Parameters<TFunction>) => ReturnType<TFunction>;

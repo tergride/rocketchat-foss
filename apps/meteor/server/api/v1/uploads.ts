@@ -92,9 +92,4 @@ const uploadsDeleteEndpoint = API.v1.post(
 	},
 );
 
-type UploadsEndpoints = ExtractRoutesFromAPI<typeof uploadsDeleteEndpoint>;
-
-declare module '@rocket.chat/rest-typings' {
-	// oxlint-disable-next-line @typescript-eslint/no-empty-interface
-	interface Endpoints extends UploadsEndpoints {}
-}
+export type UploadsEndpoints = ExtractRoutesFromAPI<typeof uploadsDeleteEndpoint>;

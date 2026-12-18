@@ -102,7 +102,7 @@ async function upsertMembersDirectSubscriptions(
 	).toArray();
 
 	const creatorUser = roomMembers.find((member) => member._id === options?.creator);
-	if (roomExtraData.federated && !creatorUser) {
+	if (roomExtraData.federated && !creatorUser?.username) {
 		throw new ClientSafeError('error-creator-not-in-room', 'The creator user must be part of the direct room');
 	}
 
@@ -110,12 +110,12 @@ async function upsertMembersDirectSubscriptions(
 
 	for (const member of membersWithPreferences) {
 		const subscriptionStatus: Partial<ISubscription> =
-			roomExtraData.federated && options.creator !== member._id && creatorUser
+			roomExtraData.federated && options.creator !== member._id && creatorUser?.username
 				? {
 						status: 'INVITED',
 						inviter: {
 							_id: creatorUser._id,
-							username: creatorUser.username!,
+							username: creatorUser.username,
 							name: creatorUser.name,
 						},
 						open: true,

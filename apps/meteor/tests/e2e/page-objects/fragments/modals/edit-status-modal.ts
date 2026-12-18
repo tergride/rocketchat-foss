@@ -6,7 +6,7 @@ import { ToastMessages } from '../toast-messages';
 export class EditStatusModal extends Modal {
 	readonly toastMessages: ToastMessages;
 
-	constructor(page: Page) {
+	constructor(protected override page: Page) {
 		super(page.getByRole('dialog', { name: 'Set your status' }), page);
 		this.toastMessages = new ToastMessages(page);
 	}
@@ -45,7 +45,7 @@ export class EditStatusModal extends Modal {
 
 	async selectStatusType(status: string): Promise<void> {
 		await this.statusTypeButton.click();
-		await this.page!.getByRole('option', { name: status }).click();
+		await this.page.getByRole('option', { name: status }).click();
 	}
 
 	async setStatusMessage(message: string): Promise<void> {
@@ -54,7 +54,7 @@ export class EditStatusModal extends Modal {
 
 	async selectDuration(duration: string): Promise<void> {
 		await this.durationSelect.click();
-		await this.page!.getByRole('option', { name: new RegExp(duration) }).click();
+		await this.page.getByRole('option', { name: new RegExp(duration) }).click();
 	}
 
 	async changeStatusMessage(statusMessage?: string): Promise<void> {

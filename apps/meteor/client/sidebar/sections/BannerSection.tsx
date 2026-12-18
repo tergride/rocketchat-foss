@@ -4,10 +4,8 @@ import { useSetting } from '@rocket.chat/ui-contexts';
 import StatusDisabledBanner from './StatusDisabledBanner';
 
 const BannerSection = () => {
-
 	const [bannerDismissed, setBannerDismissed] = useSessionStorage('presence_cap_notifier', false);
 	const presenceDisabled = useSetting('Presence_broadcast_disabled', false);
-
 
 	if (presenceDisabled && !bannerDismissed) {
 		return <StatusDisabledBanner onDismiss={() => setBannerDismissed(true)} />;

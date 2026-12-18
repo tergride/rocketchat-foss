@@ -13,11 +13,12 @@ const proxyObject = (obj: Record<string, any>, forbiddenKeys: string[] = []): Re
 				return undefined;
 			}
 
-			const value = obj[key];
+			const value: unknown = obj[key];
 
 			if (typeof value === 'function') {
 				return new ivm.Reference(async (...args: any[]) => {
-					const result = (obj[key] as any)(...args);
+					const fn = value as (...args: unknown[]) => unknown;
+					const result = fn.apply(obj, args);
 
 					if (result && result instanceof Promise) {
 						return makeTransferable(await result);
@@ -34,7 +35,7 @@ const proxyObject = (obj: Record<string, any>, forbiddenKeys: string[] = []): Re
 
 const copyObject = (obj: Record<string, any> | any[]): Record<string, any> | any[] => {
 	if (Array.isArray(obj)) {
-		return obj.map((data) => copyData(data));
+		return obj.map((data: ivm.Transferable | Record<string, unknown>) => copyData(data));
 	}
 
 	if (obj instanceof Response) {
@@ -61,7 +62,8 @@ const copyObject = (obj: Record<string, any> | any[]): Record<string, any> | any
 				const data = obj[key];
 
 				if (typeof data === 'function') {
-					return [key, new ivm.Callback((...args: any[]) => obj[key](...args))];
+					const fn: (...args: unknown[]) => ivm.Transferable = data;
+					return [key, new ivm.Callback((...args: unknown[]) => fn.apply(obj, args))];
 				}
 
 				return [key, copyData(data)];

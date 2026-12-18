@@ -321,8 +321,3 @@ const customSoundsEndpoints = API.v1
 	);
 
 export type CustomSoundEndpoints = ExtractRoutesFromAPI<typeof customSoundsEndpoints>;
-
-declare module '@rocket.chat/rest-typings' {
-	// oxlint-disable-next-line @typescript-eslint/no-empty-interface
-	interface Endpoints extends CustomSoundEndpoints {}
-}

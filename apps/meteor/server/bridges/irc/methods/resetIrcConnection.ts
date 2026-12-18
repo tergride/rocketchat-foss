@@ -20,7 +20,8 @@ Meteor.methods<ServerMethods>({
 		const ircEnabled = Boolean(settings.get('IRC_Enabled'));
 		const uid = Meteor.userId();
 
-		if (!uid) {
+		const user = await Meteor.userAsync();
+		if (!uid || !user?.username) {
 			throw new ClientSafeError('error-unauthenticated', 'Unauthenticated', { method: 'resetIrcConnection' });
 		}
 
@@ -30,7 +31,7 @@ Meteor.methods<ServerMethods>({
 
 		const auditSettingOperation = updateAuditedByUser({
 			_id: uid,
-			username: (await Meteor.userAsync())!.username!,
+			username: user.username,
 			ip: this.connection?.clientAddress || '',
 			useragent: this.connection?.httpHeaders['user-agent'] || '',
 		});

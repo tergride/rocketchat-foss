@@ -157,28 +157,6 @@ const getUserStatus = (userId: IUser['_id']) =>
 			});
 	});
 
-const registerUser = async (
-	userData: {
-		username?: string;
-		email?: string;
-		name?: string;
-		pass?: string;
-	} = {},
-	overrideCredentials: Credentials | null = credentials,
-) => {
-	const username = userData.username || `user.test.${Date.now()}`;
-	const email = userData.email || `${username}@rocket.chat`;
-
-	const req = request.post(api('users.register'));
-
-	if (overrideCredentials) {
-		req.set(overrideCredentials);
-	}
-	const result = await req.send({ email, name: username, username, pass: password, ...userData });
-
-	return result.body.user;
-};
-
 // For changing user data when it's not possible to do so via API
 const updateUserInDb = async (userId: IUser['_id'], userData: Partial<IUser>) => {
 	const connection = await MongoClient.connect(URL_MONGODB);
@@ -616,7 +594,7 @@ describe('[Users]', () => {
 
 			it('should create a user with a voice call extension', async () => {
 				const sipExtension = '888999';
-				let user: TestUser<IUser>;
+				let user: TestUser<IUser> | undefined;
 				await request
 					.post(api('users.create'))
 					.set(credentials)
@@ -639,7 +617,7 @@ describe('[Users]', () => {
 						user = res.body.user;
 					});
 
-				if (user!) {
+				if (user) {
 					await deleteUser(user);
 				}
 			});
@@ -698,12 +676,28 @@ describe('[Users]', () => {
 
 		describe('default email2fa auto opt in configuration', () => {
 			let user: IUser | undefined;
+			const settings = [
+				'Accounts_TwoFactorAuthentication_Enabled',
+				'Accounts_TwoFactorAuthentication_By_Email_Enabled',
+				'Accounts_TwoFactorAuthentication_By_Email_Auto_Opt_In',
+			];
+			const previous = new Map<string, Awaited<ReturnType<typeof getSettingValueById>>>();
+
+			before(async () => {
+				for (const key of settings) {
+					previous.set(key, await getSettingValueById(key));
+				}
+			});
+
+			beforeEach(async () => {
+				await Promise.all(settings.map((key) => updateSetting(key, true)));
+			});
+
+			after(async () => {
+				await Promise.all(Array.from(previous, ([key, value]) => updateSetting(key, value)));
+			});
 
 			afterEach(async () => {
-				await updateSetting('Accounts_TwoFactorAuthentication_By_Email_Enabled', true);
-				await updateSetting('Accounts_TwoFactorAuthentication_By_Email_Auto_Opt_In', true);
-				await updateSetting('Accounts_TwoFactorAuthentication_Enabled', true);
-
 				const createdUser = user;
 				user = undefined;
 				if (createdUser) {
@@ -969,8 +963,15 @@ describe('[Users]', () => {
 		const email = `email@email${Date.now()}.com`;
 		const username = `myusername${Date.now()}`;
 		const users: IUser[] = [];
+		let initialRegistrationForm: Awaited<ReturnType<typeof getSettingValueById>>;
+
+		before(async () => {
+			initialRegistrationForm = await getSettingValueById('Accounts_RegistrationForm');
+			await updateSetting('Accounts_RegistrationForm', 'Public');
+		});
 
 		after(async () => {
+			await updateSetting('Accounts_RegistrationForm', initialRegistrationForm);
 			await Promise.all(users.map((user) => deleteUser(user)));
 		});
 
@@ -3665,7 +3666,7 @@ describe('[Users]', () => {
 			});
 
 			beforeEach(async () => {
-				await Promise.all([updateSetting('VoIP_TeamCollab_SIP_Integration_Enabled', true)]);
+				await updateSetting('VoIP_TeamCollab_SIP_Integration_Enabled', true);
 			});
 
 			it("should update the user's voice call extension", async () => {
@@ -4800,15 +4801,11 @@ describe('[Users]', () => {
 		let userCredentials: Credentials;
 
 		before(async () => {
-			targetUser = await registerUser(
-				{
-					email: `${testUsername}.@test.com`,
-					username: `${testUsername}test`,
-					name: testUsername,
-					pass: password,
-				},
-				null,
-			);
+			targetUser = await createUser({
+				email: `${testUsername}.@test.com`,
+				username: `${testUsername}test`,
+				name: testUsername,
+			});
 			userCredentials = await login(targetUser.username, password);
 		});
 
@@ -4838,7 +4835,7 @@ describe('[Users]', () => {
 		let userCredentials: Credentials;
 
 		before(async () => {
-			targetUser = await registerUser(undefined, null);
+			targetUser = await createUser();
 			userCredentials = await login(targetUser.username, password);
 		});
 
@@ -4895,7 +4892,7 @@ describe('[Users]', () => {
 		let userCredentials: Credentials;
 
 		before(async () => {
-			targetUser = await registerUser(undefined, null);
+			targetUser = await createUser();
 			userCredentials = await login(targetUser.username, password);
 		});
 
@@ -5092,7 +5089,7 @@ describe('[Users]', () => {
 			let targetUser: TestUser<IUser>;
 			let room: IRoom;
 			beforeEach(async () => {
-				targetUser = await registerUser(undefined, null);
+				targetUser = await createUser();
 				room = (
 					await createRoom({
 						type: 'c',
@@ -5173,13 +5170,14 @@ describe('[Users]', () => {
 			before(() => updatePermission('create-personal-access-tokens', ['admin']));
 			after(() => updatePermission('create-personal-access-tokens', ['admin']));
 
-			it('should accept loginToken when we call /me', async () => {
+			it('should accept loginToken when we call /me', async (t) => {
+				const loginTokenName = `me-${Random.id()}`;
 				let loginToken = '';
 				await request
 					.post(api('users.generatePersonalAccessToken'))
 					.set(credentials)
 					.send({
-						tokenName: 'test',
+						tokenName: loginTokenName,
 					})
 					.expect('Content-Type', 'application/json')
 					.expect(200)
@@ -5188,6 +5186,10 @@ describe('[Users]', () => {
 						expect(res.body).to.have.property('token');
 						loginToken = res.body.token;
 					});
+
+				t.after(async () => {
+					await request.post(api('users.removePersonalAccessToken')).set(credentials).send({ tokenName: loginTokenName }).expect(200);
+				});
 
 				await request
 					.get(api('me')) // it does not really matter what we call here, we just want to test that the loginToken is accepted
@@ -6098,14 +6100,8 @@ describe('[Users]', () => {
 					user = users[0];
 					user2 = users[1];
 
-					const credentials = await Promise.all([
-						login(user.username, password),
-						login(user2.username, password),
-						await updatePermission('view-outside-room', []),
-					]);
-
-					userCredentials = credentials[0];
-					user2Credentials = credentials[1];
+					await updatePermission('view-outside-room', []);
+					[userCredentials, user2Credentials] = await Promise.all([login(user.username, password), login(user2.username, password)]);
 
 					roomId = (await createRoom({ type: 'c', credentials: userCredentials, name: `channel.autocomplete.${Date.now()}` })).body.channel
 						._id;
@@ -6463,8 +6459,10 @@ describe('[Users]', () => {
 			// the busy claim is persisted in statusDefault and takes effect on reconnect
 			expect(status.status).to.be.equal('offline');
 			expect(status).to.have.property('statusSource', 'manual');
-			expect(status).to.have.property('statusExpiresAt');
-			expect(new Date(status.statusExpiresAt!).getTime()).to.be.closeTo(new Date(expiresAt).getTime(), 2000);
+			if (typeof status.statusExpiresAt !== 'string') {
+				throw new Error('Expected statusExpiresAt to be a timestamp');
+			}
+			expect(new Date(status.statusExpiresAt).getTime()).to.be.closeTo(new Date(expiresAt).getTime(), 2000);
 		});
 
 		it('should reject a past expiresAt date', async () => {

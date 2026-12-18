@@ -8,12 +8,16 @@ import https from 'node:https';
 import url from 'node:url';
 
 import { Message, ClientSafeError } from '@rocket.chat/core-services';
+import type { IMessage } from '@rocket.chat/core-typings';
 import { Messages, Rooms, Users } from '@rocket.chat/models';
 import { App as SlackApp } from '@slack/bolt';
 import { RTMClient } from '@slack/rtm-api';
 
+import type RocketAdapter from './RocketAdapter';
+import type { SlackMessage } from './SlackAPI';
 import { SlackAPI } from './SlackAPI';
 import { slackLogger } from './logger';
+import type { SlackBridge } from './slackbridge';
 import { FileUpload } from '../../lib/media/file-upload';
 import { deleteMessage } from '../../lib/messages/deleteMessage';
 import { sendMessage } from '../../lib/messages/sendMessage';
@@ -29,6 +33,20 @@ import { getUserAvatarURL } from '../../lib/utils/getUserAvatarURL';
 import { settings } from '../../settings';
 
 export default class SlackAdapter {
+	declare slackBridge: typeof SlackBridge;
+
+	declare rtm: RTMClient;
+
+	declare slackApp: SlackApp;
+
+	declare rocket: RocketAdapter;
+
+	declare slackAPI: SlackAPI;
+
+	declare messagesBeingSent: { username: string; channel: string }[];
+
+	declare slackChannelRocketBotMembershipMap: Map<string, { id: string; family: 'channels' | 'groups' }>;
+
 	constructor(slackBridge) {
 		slackLogger.debug({ msg: 'constructor' });
 		this.slackBridge = slackBridge;
@@ -112,9 +130,6 @@ export default class SlackAdapter {
 			throw new Error('Invalid ApiToken for the slack legacy bot integration');
 		}
 
-		if (RTMClient != null) {
-			RTMClient.disconnect;
-		}
 		this.slackAPI = new SlackAPI(this.apiToken);
 		this.rtm = new RTMClient(this.apiToken);
 
@@ -528,7 +543,7 @@ export default class SlackAdapter {
 
 			if (rocketMsg && rocketUser) {
 				const rocketReaction = `:${slackReactionMsg.reaction}:`;
-				const theReaction = (rocketMsg.reactions || {})[rocketReaction];
+				const theReaction = rocketMsg.reactions?.[rocketReaction];
 
 				// If the Rocket user has already been removed, then this is an echo back from slack
 				if (rocketMsg.reactions && theReaction) {
@@ -656,7 +671,7 @@ export default class SlackAdapter {
 	 * @returns Slack TS or undefined if not a message that originated from slack
 	 * @private
 	 */
-	getTimeStamp(rocketMsg) {
+	getTimeStamp(rocketMsg: Pick<IMessage, '_id'> & { slackTs?: string }) {
 		// slack-G3KJGGE15-1483081061-000169
 		let slackTS;
 		let index = rocketMsg._id.indexOf('slack-');
@@ -679,7 +694,7 @@ export default class SlackAdapter {
 	 * @param rocketChID
 	 * @param slackChID
 	 */
-	addSlackChannel(rocketChID, slackChID) {
+	addSlackChannel(rocketChID: string, slackChID: string) {
 		const ch = this.getSlackChannel(rocketChID);
 		if (ch == null) {
 			slackLogger.debug({ msg: 'Added channel', rocketChID, slackChID });
@@ -714,7 +729,7 @@ export default class SlackAdapter {
 			return;
 		}
 
-		for await (const slackChannel of channels) {
+		for (const slackChannel of channels) {
 			const rocketchat_room =
 				(await Rooms.findOneByName(slackChannel.name, { projection: { _id: 1 } })) ||
 				(await Rooms.findOneByImportId(slackChannel.id, { projection: { _id: 1 } }));
@@ -730,7 +745,7 @@ export default class SlackAdapter {
 			return;
 		}
 
-		for await (const slackGroup of groups) {
+		for (const slackGroup of groups) {
 			const rocketchat_room =
 				(await Rooms.findOneByName(slackGroup.name, { projection: { _id: 1 } })) ||
 				(await Rooms.findOneByImportId(slackGroup.id, { projection: { _id: 1 } }));
@@ -833,7 +848,7 @@ export default class SlackAdapter {
 		});
 	}
 
-	createSlackMessageId(ts, channelId) {
+	createSlackMessageId(ts: string, channelId?: string) {
 		return `slack${channelId ? `-${channelId}` : ''}-${ts.replace(/\./g, '-')}`;
 	}
 
@@ -912,7 +927,7 @@ export default class SlackAdapter {
 		}
 	}
 
-	async processChannelJoin(slackMessage) {
+	async processChannelJoin(slackMessage: SlackMessage) {
 		slackLogger.debug({ msg: 'Channel join', channelId: slackMessage.channel.id });
 		const rocketCh = await this.rocket.addChannel(slackMessage.channel);
 		if (rocketCh != null) {
@@ -920,7 +935,7 @@ export default class SlackAdapter {
 		}
 	}
 
-	async processFileShare(slackMessage) {
+	async processFileShare(slackMessage: SlackMessage) {
 		if (!settings.get('SlackBridge_FileUpload_Enabled')) {
 			return;
 		}
@@ -954,7 +969,7 @@ export default class SlackAdapter {
 	/*
 	 https://api.slack.com/events/message/message_deleted
 	 */
-	async processMessageDeleted(slackMessage) {
+	async processMessageDeleted(slackMessage: SlackMessage) {
 		if (slackMessage.previous_message) {
 			const rocketChannel = await this.rocket.getChannel(slackMessage);
 			const rocketUser = await Users.findOneById('rocket.cat', { projection: { username: 1 } });
@@ -983,7 +998,7 @@ export default class SlackAdapter {
 	/*
 	 https://api.slack.com/events/message/message_changed
 	 */
-	async processMessageChanged(slackMessage) {
+	async processMessageChanged(slackMessage: SlackMessage) {
 		if (slackMessage.previous_message) {
 			const currentMsg = await Messages.findOneById(this.rocket.createRocketID(slackMessage.channel, slackMessage.message.ts));
 
@@ -1012,7 +1027,7 @@ export default class SlackAdapter {
 	/*
 	 This method will get refactored and broken down into single responsibilities
 	 */
-	async processNewMessage(slackMessage, isImporting) {
+	async processNewMessage(slackMessage: SlackMessage, isImporting) {
 		const rocketChannel = await this.rocket.getChannel(slackMessage);
 		let rocketUser;
 		if (slackMessage.subtype === 'bot_message') {
@@ -1044,7 +1059,7 @@ export default class SlackAdapter {
 		}
 	}
 
-	async processBotMessage(rocketChannel, slackMessage) {
+	async processBotMessage(rocketChannel, slackMessage: SlackMessage) {
 		const excludeBotNames = settings.get('SlackBridge_ExcludeBotnames');
 		if (slackMessage.username !== undefined && excludeBotNames && slackMessage.username.match(excludeBotNames)) {
 			return;
@@ -1075,13 +1090,13 @@ export default class SlackAdapter {
 		return rocketMsgObj;
 	}
 
-	async processMeMessage(rocketUser, slackMessage) {
+	async processMeMessage(rocketUser, slackMessage: SlackMessage) {
 		return this.rocket.addAliasToMsg(rocketUser.username, {
 			msg: `_${await this.rocket.convertSlackMsgTxtToRocketTxtFormat(slackMessage.text)}_`,
 		});
 	}
 
-	async processChannelJoinMessage(rocketChannel, rocketUser, slackMessage, isImporting) {
+	async processChannelJoinMessage(rocketChannel, rocketUser, slackMessage: SlackMessage, isImporting) {
 		if (isImporting) {
 			await Message.saveSystemMessage('uj', rocketChannel._id, rocketUser.username, rocketUser, {
 				ts: new Date(parseInt(slackMessage.ts.split('.')[0]) * 1000),
@@ -1092,7 +1107,7 @@ export default class SlackAdapter {
 		}
 	}
 
-	async processGroupJoinMessage(rocketChannel, rocketUser, slackMessage, isImporting) {
+	async processGroupJoinMessage(rocketChannel, rocketUser, slackMessage: SlackMessage, isImporting) {
 		if (slackMessage.inviter) {
 			const inviter = slackMessage.inviter
 				? (await this.rocket.findUser(slackMessage.inviter)) || (await this.rocket.addUser(slackMessage.inviter))
@@ -1108,7 +1123,7 @@ export default class SlackAdapter {
 		}
 	}
 
-	async processLeaveMessage(rocketChannel, rocketUser, slackMessage, isImporting) {
+	async processLeaveMessage(rocketChannel, rocketUser, slackMessage: SlackMessage, isImporting) {
 		if (isImporting) {
 			await Message.saveSystemMessage('ul', rocketChannel._id, rocketUser.username, rocketUser, {
 				ts: new Date(parseInt(slackMessage.ts.split('.')[0]) * 1000),
@@ -1119,7 +1134,7 @@ export default class SlackAdapter {
 		}
 	}
 
-	async processTopicMessage(rocketChannel, rocketUser, slackMessage, isImporting) {
+	async processTopicMessage(rocketChannel, rocketUser, slackMessage: SlackMessage, isImporting) {
 		if (isImporting) {
 			await Message.saveSystemMessage('room_changed_topic', rocketChannel._id, slackMessage.topic, rocketUser, {
 				ts: new Date(parseInt(slackMessage.ts.split('.')[0]) * 1000),
@@ -1130,7 +1145,7 @@ export default class SlackAdapter {
 		}
 	}
 
-	async processPurposeMessage(rocketChannel, rocketUser, slackMessage, isImporting) {
+	async processPurposeMessage(rocketChannel, rocketUser, slackMessage: SlackMessage, isImporting) {
 		if (isImporting) {
 			await Message.saveSystemMessage('room_changed_topic', rocketChannel._id, slackMessage.purpose, rocketUser, {
 				ts: new Date(parseInt(slackMessage.ts.split('.')[0]) * 1000),
@@ -1141,7 +1156,7 @@ export default class SlackAdapter {
 		}
 	}
 
-	async processNameMessage(rocketChannel, rocketUser, slackMessage, isImporting) {
+	async processNameMessage(rocketChannel, rocketUser, slackMessage: SlackMessage, isImporting) {
 		if (isImporting) {
 			await Message.saveSystemMessage('r', rocketChannel._id, slackMessage.name, rocketUser, {
 				ts: new Date(parseInt(slackMessage.ts.split('.')[0]) * 1000),
@@ -1152,7 +1167,7 @@ export default class SlackAdapter {
 		}
 	}
 
-	async processShareMessage(rocketChannel, rocketUser, slackMessage, isImporting) {
+	async processShareMessage(rocketChannel, rocketUser, slackMessage: SlackMessage, isImporting) {
 		if (slackMessage.file?.url_private_download !== undefined) {
 			const details = {
 				message_id: this.createSlackMessageId(slackMessage.ts),
@@ -1172,7 +1187,7 @@ export default class SlackAdapter {
 		}
 	}
 
-	async processPinnedItemMessage(rocketChannel, rocketUser, slackMessage, isImporting) {
+	async processPinnedItemMessage(rocketChannel, rocketUser, slackMessage: SlackMessage, isImporting) {
 		if (slackMessage.attachments?.[0]?.text) {
 			// TODO: refactor this logic to use the service to send this system message instead of using sendMessage
 			const rocketMsgObj = {
@@ -1188,7 +1203,7 @@ export default class SlackAdapter {
 						text: await this.rocket.convertSlackMsgTxtToRocketTxtFormat(slackMessage.attachments[0].text),
 						author_name: slackMessage.attachments[0].author_subname,
 						author_icon: getUserAvatarURL(slackMessage.attachments[0].author_subname),
-						ts: new Date(parseInt(slackMessage.attachments[0].ts.split('.')[0]) * 1000),
+						ts: new Date(parseInt(String(slackMessage.attachments[0].ts).split('.')[0]) * 1000),
 					},
 				],
 			};
@@ -1203,7 +1218,7 @@ export default class SlackAdapter {
 		slackLogger.error('Pinned item with no attachment');
 	}
 
-	async processSubtypedMessage(rocketChannel, rocketUser, slackMessage, isImporting) {
+	async processSubtypedMessage(rocketChannel, rocketUser, slackMessage: SlackMessage, isImporting) {
 		switch (slackMessage.subtype) {
 			case 'bot_message':
 				return this.processBotMessage(rocketChannel, slackMessage);
@@ -1321,7 +1336,7 @@ export default class SlackAdapter {
 		const data = await this.slackAPI.getHistory(options);
 		if (Array.isArray(data.messages) && data.messages.length) {
 			let latest = 0;
-			for await (const message of data.messages.reverse()) {
+			for (const message of data.messages.reverse()) {
 				slackLogger.debug({ msg: 'MESSAGE', message });
 				if (!latest || message.ts > latest) {
 					latest = message.ts;
@@ -1409,7 +1424,7 @@ export default class SlackAdapter {
 		}
 	}
 
-	async importMessages(rid, callback) {
+	async importMessages(rid: string, callback: (error?: Error) => void): Promise<void> {
 		slackLogger.info({ msg: 'importMessages', rid });
 		const rocketchat_room = await Rooms.findOneById(rid);
 		if (rocketchat_room) {

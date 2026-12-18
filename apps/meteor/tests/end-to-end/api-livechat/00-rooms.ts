@@ -1267,8 +1267,8 @@ describe('LIVECHAT - rooms', () => {
 			expect(latestRoom.departmentId).to.be.equal(forwardToDepartment._id);
 
 			expect(latestRoom).to.have.property('servedBy').that.is.an('object');
-			expect(latestRoom.servedBy!._id).to.not.equal(agent1.user._id);
-			expect(latestRoom.servedBy!._id).to.equal(agent2.user._id);
+			expect(latestRoom.servedBy?._id).to.not.equal(agent1.user._id);
+			expect(latestRoom.servedBy?._id).to.equal(agent2.user._id);
 
 			await Promise.all([
 				closeOmnichannelRoom(latestRoom._id),

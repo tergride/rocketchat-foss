@@ -1,5 +1,6 @@
 import { LivechatRooms, Messages } from '@rocket.chat/models';
 
+import { readAnalyticsRows } from './readAnalyticsRows';
 import { settings } from '../../../settings';
 
 type Params = {
@@ -13,21 +14,25 @@ export const findAllRoomsAsync = async ({ start, end, answered, departmentId, op
 	if (!start || !end) {
 		throw new Error('"start" and "end" must be provided');
 	}
-	const total = await LivechatRooms.findAllRooms({
-		start,
-		answered,
-		end,
-		departmentId,
-		onlyCount: true,
-	}).toArray();
-	return {
-		departments: await LivechatRooms.findAllRooms({
+	const total = await readAnalyticsRows<{ total: number }>(
+		LivechatRooms.findAllRooms({
 			start,
 			answered,
 			end,
 			departmentId,
-			options,
-		}).toArray(),
+			onlyCount: true,
+		}),
+	);
+	return {
+		departments: await readAnalyticsRows<Record<string, unknown>>(
+			LivechatRooms.findAllRooms({
+				start,
+				answered,
+				end,
+				departmentId,
+				options,
+			}),
+		),
 		total: total.length ? total[0].total : 0,
 	};
 };
@@ -36,19 +41,23 @@ export const findAllAverageOfChatDurationTimeAsync = async ({ start, end, depart
 	if (!start || !end) {
 		throw new Error('"start" and "end" must be provided');
 	}
-	const total = await LivechatRooms.findAllAverageOfChatDurationTime({
-		start,
-		end,
-		departmentId,
-		onlyCount: true,
-	}).toArray();
-	return {
-		departments: await LivechatRooms.findAllAverageOfChatDurationTime({
+	const total = await readAnalyticsRows<{ total: number }>(
+		LivechatRooms.findAllAverageOfChatDurationTime({
 			start,
 			end,
 			departmentId,
-			options,
-		}).toArray(),
+			onlyCount: true,
+		}),
+	);
+	return {
+		departments: await readAnalyticsRows<{ averageChatDurationTimeInSeconds: number }>(
+			LivechatRooms.findAllAverageOfChatDurationTime({
+				start,
+				end,
+				departmentId,
+				options,
+			}),
+		),
 		total: total.length ? total[0].total : 0,
 	};
 };
@@ -57,19 +66,23 @@ export const findAllAverageServiceTimeAsync = async ({ start, end, departmentId,
 	if (!start || !end) {
 		throw new Error('"start" and "end" must be provided');
 	}
-	const total = await LivechatRooms.findAllAverageOfServiceTime({
-		start,
-		end,
-		departmentId,
-		onlyCount: true,
-	}).toArray();
-	return {
-		departments: await LivechatRooms.findAllAverageOfServiceTime({
+	const total = await readAnalyticsRows<{ total: number }>(
+		LivechatRooms.findAllAverageOfServiceTime({
 			start,
 			end,
 			departmentId,
-			options,
-		}).toArray(),
+			onlyCount: true,
+		}),
+	);
+	return {
+		departments: await readAnalyticsRows<{ averageServiceTimeInSeconds: number }>(
+			LivechatRooms.findAllAverageOfServiceTime({
+				start,
+				end,
+				departmentId,
+				options,
+			}),
+		),
 		total: total.length ? total[0].total : 0,
 	};
 };
@@ -78,19 +91,23 @@ export const findAllServiceTimeAsync = async ({ start, end, departmentId, option
 	if (!start || !end) {
 		throw new Error('"start" and "end" must be provided');
 	}
-	const total = await LivechatRooms.findAllServiceTime({
-		start,
-		end,
-		departmentId,
-		onlyCount: true,
-	}).toArray();
-	return {
-		departments: await LivechatRooms.findAllServiceTime({
+	const total = await readAnalyticsRows<{ total: number }>(
+		LivechatRooms.findAllServiceTime({
 			start,
 			end,
 			departmentId,
-			options,
-		}).toArray(),
+			onlyCount: true,
+		}),
+	);
+	return {
+		departments: await readAnalyticsRows<Record<string, unknown>>(
+			LivechatRooms.findAllServiceTime({
+				start,
+				end,
+				departmentId,
+				options,
+			}),
+		),
 		total: total.length ? total[0].total : 0,
 	};
 };
@@ -99,19 +116,23 @@ export const findAllAverageWaitingTimeAsync = async ({ start, end, departmentId,
 	if (!start || !end) {
 		throw new Error('"start" and "end" must be provided');
 	}
-	const total = await LivechatRooms.findAllAverageWaitingTime({
-		start,
-		end,
-		departmentId,
-		onlyCount: true,
-	}).toArray();
-	return {
-		departments: await LivechatRooms.findAllAverageWaitingTime({
+	const total = await readAnalyticsRows<{ total: number }>(
+		LivechatRooms.findAllAverageWaitingTime({
 			start,
 			end,
 			departmentId,
-			options,
-		}).toArray(),
+			onlyCount: true,
+		}),
+	);
+	return {
+		departments: await readAnalyticsRows<{ averageWaitingTimeInSeconds: number }>(
+			LivechatRooms.findAllAverageWaitingTime({
+				start,
+				end,
+				departmentId,
+				options,
+			}),
+		),
 		total: total.length ? total[0].total : 0,
 	};
 };
@@ -141,25 +162,25 @@ export const findAllNumberOfAbandonedRoomsAsync = async ({ start, end, departmen
 	if (!start || !end) {
 		throw new Error('"start" and "end" must be provided');
 	}
-	const total = await (
+	const total = await readAnalyticsRows<{ total: number }>(
 		await LivechatRooms.findAllNumberOfAbandonedRooms({
 			start,
 			end,
 			departmentId,
 			inactivityTimeout: settings.get('Livechat_visitor_inactivity_timeout'),
 			onlyCount: true,
-		})
-	).toArray();
+		}),
+	);
 	return {
-		departments: await (
+		departments: await readAnalyticsRows<{ abandonedRooms: number }>(
 			await LivechatRooms.findAllNumberOfAbandonedRooms({
 				start,
 				end,
 				departmentId,
 				inactivityTimeout: settings.get('Livechat_visitor_inactivity_timeout'),
 				options,
-			})
-		).toArray(),
+			}),
+		),
 		total: total.length ? total[0].total : 0,
 	};
 };
@@ -168,25 +189,25 @@ export const findPercentageOfAbandonedRoomsAsync = async ({ start, end, departme
 	if (!start || !end) {
 		throw new Error('"start" and "end" must be provided');
 	}
-	const total = await (
+	const total = await readAnalyticsRows<{ total: number }>(
 		await LivechatRooms.findPercentageOfAbandonedRooms({
 			start,
 			end,
 			departmentId,
 			inactivityTimeout: settings.get('Livechat_visitor_inactivity_timeout'),
 			onlyCount: true,
-		})
-	).toArray();
+		}),
+	);
 	return {
-		departments: await (
+		departments: await readAnalyticsRows<{ percentageOfAbandonedChats: number }>(
 			await LivechatRooms.findPercentageOfAbandonedRooms({
 				start,
 				end,
 				departmentId,
 				inactivityTimeout: settings.get('Livechat_visitor_inactivity_timeout'),
 				options,
-			})
-		).toArray(),
+			}),
+		),
 		total: total.length ? total[0].total : 0,
 	};
 };

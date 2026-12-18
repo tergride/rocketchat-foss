@@ -246,8 +246,3 @@ const permissionsEndpoints = API.v1
 	);
 
 export type PermissionsEndpoints = ExtractRoutesFromAPI<typeof permissionsEndpoints>;
-
-declare module '@rocket.chat/rest-typings' {
-	// oxlint-disable-next-line @typescript-eslint/no-empty-interface
-	interface Endpoints extends PermissionsEndpoints {}
-}

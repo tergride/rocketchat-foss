@@ -1005,9 +1005,10 @@ describe('LIVECHAT - Queue', () => {
 		});
 
 		before(async () => {
+			if (!forwardingDept) throw new Error('Missing forwarding department');
 			// Force agent B to take another room on the same department
 			const { room: room2, visitor } = await startANewLivechatRoomAndTakeIt({
-				departmentId: forwardingDept!._id,
+				departmentId: forwardingDept._id,
 				agent: forwardUserB.credentials,
 			});
 			visitor2 = visitor;

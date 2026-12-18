@@ -36,7 +36,15 @@ const useCustomTranslations = (i18n: typeof i18next) => {
 		}
 
 		try {
-			return JSON.parse(customTranslations);
+			const translations: unknown = JSON.parse(customTranslations);
+			if (!translations || typeof translations !== 'object' || Array.isArray(translations)) return;
+			const result: Record<string, Record<string, string>> = {};
+			for (const [locale, entries] of Object.entries(translations)) {
+				if (!entries || typeof entries !== 'object' || Array.isArray(entries)) continue;
+				const strings = Object.entries(entries).filter((entry): entry is [string, string] => typeof entry[1] === 'string');
+				result[locale] = Object.fromEntries(strings);
+			}
+			return result;
 		} catch (e) {
 			console.error(e);
 			return undefined;
@@ -119,9 +127,9 @@ const useI18next = (lng: string): typeof i18next => {
 		// In some cases, the language will require a word to be in a different position than the default
 		// This enables the capitalization of words that are moved to the start of the sentence directly in the translation file
 		// Registered right after init(), not on 'initialized': with English bundled, init completes synchronously and that event has already fired.
-		i18n.services.formatter?.add('capitalize', (value) => {
+		i18n.services.formatter?.add('capitalize', (value: unknown) => {
 			if (typeof value !== 'string') {
-				return value;
+				return typeof value === 'number' || typeof value === 'boolean' ? String(value) : '';
 			}
 			return capitalize(value);
 		});

@@ -196,7 +196,7 @@ const MarkdownTextInner = ({
 			return sanitizedHtml.replace(new RegExp(`${INTERNAL_LINK_TOKEN}([^"]*)`, 'g'), (_, href) => t('Go_to_href', { href }));
 		}
 
-		return sanitizedHtml;
+		return typeof sanitizedHtml === 'string' ? sanitizedHtml : '';
 	}, [preserveHtml, sanitizer, content, variant, markedOptions, parseEmoji, t]);
 
 	return __html ? (

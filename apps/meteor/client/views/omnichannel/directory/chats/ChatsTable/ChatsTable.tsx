@@ -13,7 +13,7 @@ import {
 } from '@rocket.chat/ui-client';
 import { usePermission } from '@rocket.chat/ui-contexts';
 import { hashKey } from '@tanstack/react-query';
-import { useState, useMemo } from 'react';
+import { Children, useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import ChatFilterByText from './ChatsTableFilter';
@@ -92,7 +92,7 @@ const ChatsTable = () => {
 				<GenericTable columns={columns}>
 					<GenericTableHeader>{headers}</GenericTableHeader>
 					<GenericTableBody>
-						<GenericTableLoadingTable headerCells={headers.props.children.filter(Boolean).length} />
+						<GenericTableLoadingTable headerCells={Children.toArray(headers.props.children).length} />
 					</GenericTableBody>
 				</GenericTable>
 			)}

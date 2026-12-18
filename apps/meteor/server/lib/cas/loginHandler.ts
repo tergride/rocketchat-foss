@@ -61,11 +61,11 @@ export const loginHandlerCAS = async (options: any): Promise<undefined | Account
 		});
 
 		for (const [internalName, source] of Object.entries(attributeMap)) {
-			if (!source || typeof source.valueOf() !== 'string') {
+			if (!source || typeof source !== 'string') {
 				continue;
 			}
 
-			let replacedValue = source as string;
+			let replacedValue = source;
 			for (const externalName of getObjectKeys(externalAttributes)) {
 				replacedValue = replacedValue.replace(`%${externalName}%`, externalAttributes[externalName]);
 			}

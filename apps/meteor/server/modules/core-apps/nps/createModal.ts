@@ -1,11 +1,12 @@
 import type { IUser } from '@rocket.chat/core-typings';
+import type * as UiKit from '@rocket.chat/ui-kit';
 
 import { i18n } from '../../../lib/i18n';
 import { settings } from '../../../settings';
 
 type ModalParams = {
 	id: string;
-	type: string;
+	type: 'modal.open' | 'modal.update';
 	appId: string;
 	npsId: string;
 	triggerId: string;
@@ -13,8 +14,34 @@ type ModalParams = {
 	user: IUser;
 };
 
-export const createModal = ({ type = 'modal.open', id, appId, npsId, triggerId, score, user }: ModalParams): any => {
+type NpsModal = Extract<UiKit.ServerInteraction, { type: ModalParams['type'] }> & { view: { type: 'modal' } };
+
+export const createModal = ({ type = 'modal.open', id, appId, npsId, triggerId, score, user }: ModalParams): NpsModal => {
 	const language = user.language || settings.get('Language') || 'en';
+
+	const scoreBlock = {
+		blockId: npsId,
+		type: 'actions',
+		elements: [
+			{
+				type: 'linear_scale',
+				appId,
+				blockId: npsId,
+				initialValue: Number(score),
+				actionId: 'nps-score',
+				preLabel: { type: 'plain_text', text: i18n.t('Not_likely', { lng: language }) },
+				postLabel: {
+					type: 'plain_text',
+					text: i18n.t('Extremely_likely', { lng: language }),
+				},
+			},
+		],
+		label: {
+			type: 'plain_text',
+			text: i18n.t('Score', { lng: language }),
+			emoji: false,
+		},
+	} satisfies UiKit.ActionsBlock & { label: UiKit.PlainText };
 
 	return {
 		type,
@@ -31,6 +58,8 @@ export const createModal = ({ type = 'modal.open', id, appId, npsId, triggerId, 
 			},
 			submit: {
 				type: 'button',
+				appId,
+				blockId: npsId,
 				text: {
 					type: 'plain_text',
 					text: i18n.t('Send', { lng: language }),
@@ -40,6 +69,8 @@ export const createModal = ({ type = 'modal.open', id, appId, npsId, triggerId, 
 			},
 			close: {
 				type: 'button',
+				appId,
+				blockId: npsId,
 				text: {
 					type: 'plain_text',
 					text: i18n.t('Cancel', { lng: language }),
@@ -48,32 +79,14 @@ export const createModal = ({ type = 'modal.open', id, appId, npsId, triggerId, 
 				actionId: 'cancel',
 			},
 			blocks: [
-				{
-					blockId: npsId,
-					type: 'actions',
-					elements: [
-						{
-							type: 'linear_scale',
-							initialValue: score,
-							actionId: 'nps-score',
-							preLabel: { type: 'plain_text', text: i18n.t('Not_likely', { lng: language }) },
-							postLabel: {
-								type: 'plain_text',
-								text: i18n.t('Extremely_likely', { lng: language }),
-							},
-						},
-					],
-					label: {
-						type: 'plain_text',
-						text: i18n.t('Score', { lng: language }),
-						emoji: false,
-					},
-				},
+				scoreBlock,
 				{
 					blockId: npsId,
 					type: 'input',
 					element: {
 						type: 'plain_text_input',
+						appId,
+						blockId: npsId,
 						multiline: true,
 						actionId: 'comment',
 					},

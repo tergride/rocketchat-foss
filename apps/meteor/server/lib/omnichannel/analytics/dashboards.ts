@@ -275,17 +275,17 @@ const findAllChatMetricsByAgentAsync = async ({
 	if (!start || !end) {
 		throw new Error('"start" and "end" must be provided');
 	}
-	const open = await LivechatRooms.countAllOpenChatsByAgentBetweenDate({
+	const open: { chats: number; _id: string }[] = await LivechatRooms.countAllOpenChatsByAgentBetweenDate({
 		start,
 		end,
 		departmentId,
 	});
-	const closed = await LivechatRooms.countAllClosedChatsByAgentBetweenDate({
+	const closed: { chats: number; _id: string }[] = await LivechatRooms.countAllClosedChatsByAgentBetweenDate({
 		start,
 		end,
 		departmentId,
 	});
-	const onhold = await LivechatRooms.countAllOnHoldChatsByAgentBetweenDate({
+	const onhold: { chats: number; _id: string }[] = await LivechatRooms.countAllOnHoldChatsByAgentBetweenDate({
 		start,
 		end,
 		departmentId,
@@ -326,12 +326,12 @@ const findAllChatMetricsByDepartmentAsync = async ({
 	if (!start || !end) {
 		throw new Error('"start" and "end" must be provided');
 	}
-	const open = await LivechatRooms.countAllOpenChatsByDepartmentBetweenDate({
+	const open: { chats: number; name: string }[] = await LivechatRooms.countAllOpenChatsByDepartmentBetweenDate({
 		start,
 		end,
 		departmentId,
 	});
-	const closed = await LivechatRooms.countAllClosedChatsByDepartmentBetweenDate({
+	const closed: { chats: number; name: string }[] = await LivechatRooms.countAllClosedChatsByDepartmentBetweenDate({
 		start,
 		end,
 		departmentId,

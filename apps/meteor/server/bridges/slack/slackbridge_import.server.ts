@@ -33,7 +33,7 @@ async function SlackBridgeImport({ command, message, userId }) {
 	});
 
 	try {
-		for await (const slack of SlackBridge.slackAdapters) {
+		for (const slack of SlackBridge.slackAdapters) {
 			await slack.importMessages(message.rid, (error) => {
 				if (error) {
 					msgStream.emit(message.rid, {

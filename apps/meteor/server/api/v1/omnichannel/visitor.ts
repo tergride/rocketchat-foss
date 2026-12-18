@@ -26,7 +26,7 @@ API.v1.addRoute(
 		async post() {
 			const { customFields, id, token, name, email, department, phone, username, connectionData } = this.bodyParams.visitor;
 
-			if (!token?.trim()) {
+			if (typeof token !== 'string' || !token.trim()) {
 				throw new ClientSafeError('error-invalid-token', 'Token cannot be empty', { method: 'livechat/visitor' });
 			}
 
@@ -38,7 +38,7 @@ API.v1.addRoute(
 				...(department && { department }),
 				...(username && { username }),
 				...(connectionData && { connectionData }),
-				...(phone && typeof phone === 'string' && { phone: { number: phone as string } }),
+				...(phone && typeof phone === 'string' && { phone: { number: phone } }),
 				connectionData: normalizeHttpHeaderData(this.request.headers),
 			};
 

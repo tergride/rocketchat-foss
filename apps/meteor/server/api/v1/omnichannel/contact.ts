@@ -242,9 +242,4 @@ const omnichannelContactsEndpoints = API.v1.post(
 	},
 );
 
-type OmnichannelContactsEndpoints = ExtractRoutesFromAPI<typeof omnichannelContactsEndpoints>;
-
-declare module '@rocket.chat/rest-typings' {
-	// oxlint-disable-next-line @typescript-eslint/no-empty-interface
-	interface Endpoints extends OmnichannelContactsEndpoints {}
-}
+export type OmnichannelContactsEndpoints = ExtractRoutesFromAPI<typeof omnichannelContactsEndpoints>;

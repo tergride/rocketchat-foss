@@ -112,7 +112,8 @@ export async function registerContact(
 	await LivechatVisitors.updateOne({ _id: visitorId }, updateUser);
 
 	const extraQuery = await callbacks.run('livechat.applyRoomRestrictions', {}, { userId });
-	const rooms: IOmnichannelRoom[] = await LivechatRooms.findByVisitorId(visitorId, {}, extraQuery).toArray();
+	const cursor: { toArray(): Promise<IOmnichannelRoom[]> } = LivechatRooms.findByVisitorId(visitorId, {}, extraQuery);
+	const rooms = await cursor.toArray();
 
 	await renameVisitorRooms(rooms, name);
 

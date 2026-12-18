@@ -1,4 +1,3 @@
-import { AbacContractError } from '../../community';
 import { Apps, AppEvents } from '@rocket.chat/apps';
 import { AppsEngineException } from '@rocket.chat/apps-engine/definition/exceptions';
 import { Message, Team, Room, ClientSafeError, isClientSafeError } from '@rocket.chat/core-services';
@@ -8,6 +7,7 @@ import { Subscriptions, Users, Rooms } from '@rocket.chat/models';
 import { RoomMemberActions } from '../../../definition/IRoomTypeConfig';
 import { callbacks } from '../callbacks';
 import { roomCoordinator } from './roomCoordinator';
+import { AbacContractError } from '../../community';
 import { beforeAddUserToRoom as beforeAddUserToRoomPatch } from '../../hooks/rooms/beforeAddUserToRoom';
 import { settings } from '../../settings';
 import { beforeAddUserToRoom } from '../callbacks/beforeAddUserToRoom';
@@ -15,9 +15,10 @@ import { notifyOnRoomChangedById, notifyOnSubscriptionChanged } from '../notifyL
 
 const runBeforeAddUserToRoomHooks = async (userToBeAdded: IUser, room: IRoom, inviter?: Pick<IUser, '_id' | 'username'>) => {
 	try {
+		if (!userToBeAdded.username) throw new ClientSafeError('user-not-found');
 		const inviterUser = inviter && ((await Users.findOneById(inviter._id)) || undefined);
 		// Not "duplicated": we're moving away from callbacks so this is a patch function. We should migrate the next one to be a patch or use this same patch, instead of calling both
-		await beforeAddUserToRoomPatch([userToBeAdded.username!], room, inviterUser);
+		await beforeAddUserToRoomPatch([userToBeAdded.username], room, inviterUser);
 		await beforeAddUserToRoom.run({ user: userToBeAdded, inviter: inviterUser }, room);
 	} catch (error) {
 		if (error instanceof AbacContractError || isClientSafeError(error)) {
@@ -58,7 +59,7 @@ export const addUserToRoom = async (
 	const userToBeAdded = await Users.findOneById(user._id);
 	const roomDirectives = roomCoordinator.getRoomDirectives(room.t);
 
-	if (!userToBeAdded) {
+	if (!userToBeAdded?.username) {
 		throw new ClientSafeError('user-not-found');
 	}
 
@@ -112,7 +113,7 @@ export const addUserToRoom = async (
 		void notifyOnSubscriptionChanged(deletedSub, 'removed');
 
 		if (!skipSystemMessage && inviter) {
-			await Message.saveSystemMessage('user-unbanned', rid, userToBeAdded.username!, inviter, { ts: now });
+			await Message.saveSystemMessage('user-unbanned', rid, userToBeAdded.username, inviter, { ts: now });
 		}
 	}
 

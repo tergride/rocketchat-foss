@@ -2,6 +2,7 @@ import type { IAppServerOrchestrator } from '@rocket.chat/apps';
 import { PersistenceBridge } from '@rocket.chat/apps/dist/server/bridges/PersistenceBridge';
 import type { RocketChatAssociationRecord } from '@rocket.chat/apps-engine/definition/metadata';
 import type { InsertOneResult } from 'mongodb';
+import { ObjectId } from 'mongodb';
 
 export class AppPersistenceBridge extends PersistenceBridge {
 	constructor(private readonly orch: IAppServerOrchestrator) {
@@ -48,7 +49,8 @@ export class AppPersistenceBridge extends PersistenceBridge {
 
 		const record = await this.orch.getPersistenceModel().findOneById(id);
 
-		return record?.data;
+		const data: object = record?.data;
+		return data;
 	}
 
 	protected async readByAssociations(associations: Array<RocketChatAssociationRecord>, appId: string): Promise<Array<object>> {
@@ -62,7 +64,7 @@ export class AppPersistenceBridge extends PersistenceBridge {
 			})
 			.toArray();
 
-		return Array.isArray(records) ? records.map((r) => r.data) : [];
+		return Array.isArray(records) ? records.map((r: { data: object }) => r.data) : [];
 	}
 
 	protected async remove(id: string, appId: string): Promise<object | undefined> {
@@ -76,7 +78,8 @@ export class AppPersistenceBridge extends PersistenceBridge {
 
 		await this.orch.getPersistenceModel().remove({ _id: id, appId });
 
-		return record.data;
+		const data: object = record.data;
+		return data;
 	}
 
 	protected async removeByAssociations(
@@ -100,7 +103,7 @@ export class AppPersistenceBridge extends PersistenceBridge {
 
 		await this.orch.getPersistenceModel().remove(query);
 
-		return Array.isArray(records) ? records.map((r) => r.data) : [];
+		return Array.isArray(records) ? records.map((r: { data: object }) => r.data) : [];
 	}
 
 	protected async update(id: string, data: object, _upsert: boolean, appId: string): Promise<string> {
@@ -130,9 +133,11 @@ export class AppPersistenceBridge extends PersistenceBridge {
 			associations,
 		};
 
-		return this.orch
-			.getPersistenceModel()
-			.update(query, { $set: { data } }, { upsert })
-			.then(({ upsertedId }: any) => upsertedId || '');
+		const result = await this.orch.getPersistenceModel().update(query, { $set: { data } }, { upsert });
+		const id: unknown = result.upsertedId;
+		if (id instanceof ObjectId) {
+			return id.toHexString();
+		}
+		return typeof id === 'string' ? id : '';
 	}
 }

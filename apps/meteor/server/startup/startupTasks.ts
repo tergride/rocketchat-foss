@@ -38,5 +38,4 @@ export const runStartupTasks = async (): Promise<void> => {
 	await removeLegacyThemeSettings();
 	await searchProviderService.start();
 	await startOmnichannel();
-
 };

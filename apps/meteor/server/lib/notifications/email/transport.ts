@@ -49,8 +49,9 @@ export const configureMailTransport = (options: SMTPTransportOptions | SMTPPoolO
 
 const printMail = async (mail: SendMailOptions): Promise<void> => {
 	const { message } = await nodemailer.createTransport({ streamTransport: true, buffer: true }).sendMail(mail);
+	if (!Buffer.isBuffer(message)) throw new Error('Expected buffered email');
 	process.stdout.write(
-		`====== BEGIN MAIL ======\n(Mail not sent; to enable sending, configure SMTP.)\n${message}\n====== END MAIL ======\n`,
+		`====== BEGIN MAIL ======\n(Mail not sent; to enable sending, configure SMTP.)\n${message.toString('utf8')}\n====== END MAIL ======\n`,
 	);
 };
 

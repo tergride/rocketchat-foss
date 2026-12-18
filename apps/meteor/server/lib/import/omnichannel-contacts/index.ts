@@ -1,7 +1,6 @@
-import { License } from '../../../community';
-
 import { Importers } from '..';
 import { ContactImporter } from './ContactImporter';
+import { License } from '../../../community';
 
 License.onValidFeature('contact-id-verification', () => {
 	Importers.add({

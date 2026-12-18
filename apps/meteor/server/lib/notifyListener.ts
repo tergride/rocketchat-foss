@@ -382,11 +382,12 @@ export const notifyOnUserChange = async ({ clientAction, id, data, diff, unset }
 	}
 
 	if (clientAction === 'inserted') {
-		void api.broadcast('watch.users', { clientAction, id, data: data! });
+		if (!data) throw new Error('Missing inserted user');
+		void api.broadcast('watch.users', { clientAction, id, data });
 		return;
 	}
 
-	void api.broadcast('watch.users', { clientAction, diff: diff!, unset: unset || {}, id });
+	void api.broadcast('watch.users', { clientAction, diff: diff ?? {}, unset: unset || {}, id });
 };
 
 /**

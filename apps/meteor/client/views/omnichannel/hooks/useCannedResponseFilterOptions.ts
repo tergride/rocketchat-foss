@@ -19,9 +19,9 @@ export const useCannedResponseFilterOptions = (): string[][] => {
 
 	useEffect(() => {
 		const fetchData = async (): Promise<void> => {
-			const { departments } = await getDepartments({ text: '' });
+			const { departments }: { departments: { _id: string; name: string }[] } = await getDepartments({ text: '' });
 
-			const newOptions = departments.map((department: any) => [department._id, department.name]);
+			const newOptions = departments.map((department) => [department._id, department.name]);
 
 			setOptions(defaultOptions.concat(newOptions));
 		};

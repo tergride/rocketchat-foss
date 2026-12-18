@@ -1,4 +1,3 @@
-import { isAvailableSetting } from '../visibility';
 import { PageSkeleton, useHasLicenseModule } from '@rocket.chat/ui-client';
 import {
 	useIsPrivilegedSettingsContext,
@@ -10,6 +9,7 @@ import {
 } from '@rocket.chat/ui-contexts';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 
+import { isAvailableSetting } from '../visibility';
 import { STATUS_SETTING_IDS } from './SettingsTab';
 import StatusAndPresencePage from './StatusAndPresencePage';
 import type { StatusAndPresenceTab } from './StatusAndPresenceTabs';
@@ -35,7 +35,10 @@ const StatusAndPresenceRoute = () => {
 	const { isLoading: isLicenseLoading } = useHasLicenseModule('unlimited-presence');
 
 	const settingIds = useMemo(
-		() => (hasPrivateSettings ? STATUS_SETTING_IDS.filter((id) => statusSettings.some((setting) => setting._id === id && isAvailableSetting(setting))) : []),
+		() =>
+			hasPrivateSettings
+				? STATUS_SETTING_IDS.filter((id) => statusSettings.some((setting) => setting._id === id && isAvailableSetting(setting)))
+				: [],
 		[hasPrivateSettings, statusSettings],
 	);
 

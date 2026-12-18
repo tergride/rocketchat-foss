@@ -119,33 +119,38 @@ export async function cleanRoomHistory({
 		targetMessageIdsForAttachmentRemoval.clear();
 	}
 
-	for await (const document of cursor) {
-		const uploadsStore = FileUpload.getStore('Uploads');
+	async function pruneFileAttachments() {
+		for await (const document of cursor) {
+			const uploadsStore = FileUpload.getStore('Uploads');
 
-		document.files && (await Promise.all(document.files.map((file) => uploadsStore.deleteById(file._id))));
+			if (document.files) {
+				await Promise.all(document.files.map((file) => uploadsStore.deleteById(file._id)));
+			}
 
-		fileCount++;
-		if (originIds.has(document._id)) {
-			prunedOriginIds.add(document._id);
+			fileCount++;
+			if (originIds.has(document._id)) {
+				prunedOriginIds.add(document._id);
+			}
+			if (filesOnly) {
+				targetMessageIdsForAttachmentRemoval.add(document._id);
+			}
+
+			if (targetMessageIdsForAttachmentRemoval.size >= FILE_CLEANUP_BATCH_SIZE) {
+				await performFileAttachmentCleanupBatch();
+			}
 		}
-		if (filesOnly) {
-			targetMessageIdsForAttachmentRemoval.add(document._id);
-		}
 
-		if (targetMessageIdsForAttachmentRemoval.size >= FILE_CLEANUP_BATCH_SIZE) {
+		if (targetMessageIdsForAttachmentRemoval.size > 0) {
 			await performFileAttachmentCleanupBatch();
 		}
+
+		const prunedDiscussions = discussions.filter(({ pmid }) => pmid && prunedOriginIds.has(pmid));
+		for (let i = 0; i < prunedDiscussions.length; i += DISCUSSION_QUOTE_BATCH_SIZE) {
+			await showDeletedFilesInDiscussionQuotes(prunedDiscussions.slice(i, i + DISCUSSION_QUOTE_BATCH_SIZE), pruneMessageAttachment);
+		}
 	}
 
-	if (targetMessageIdsForAttachmentRemoval.size > 0) {
-		await performFileAttachmentCleanupBatch();
-	}
-
-	const prunedDiscussions = discussions.filter(({ pmid }) => pmid && prunedOriginIds.has(pmid));
-	for (let i = 0; i < prunedDiscussions.length; i += DISCUSSION_QUOTE_BATCH_SIZE) {
-		await showDeletedFilesInDiscussionQuotes(prunedDiscussions.slice(i, i + DISCUSSION_QUOTE_BATCH_SIZE), pruneMessageAttachment);
-	}
-
+	await pruneFileAttachments();
 	if (filesOnly) {
 		return fileCount;
 	}

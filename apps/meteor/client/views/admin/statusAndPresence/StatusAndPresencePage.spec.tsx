@@ -81,13 +81,13 @@ describe('StatusAndPresencePage', () => {
 		expect(screen.getByLabelText('Service_status')).toBeDisabled();
 	});
 
-	it.each([
-		{ permissions: ['edit-privileged-setting'] },
-		{ permissions: ['manage-selected-settings', `change-setting-${settingId}`] },
-	])('allows enabling broadcast with $permissions', async ({ permissions }) => {
-		const { enableBroadcast } = renderPage({ panel: true, permissions });
-		expect(await screen.findByText('Presence_broadcast_enable_description')).toBeVisible();
-		await userEvent.click(screen.getByLabelText('Service_status'));
-		await waitFor(() => expect(enableBroadcast).toHaveBeenCalledTimes(1));
-	});
+	it.each([{ permissions: ['edit-privileged-setting'] }, { permissions: ['manage-selected-settings', `change-setting-${settingId}`] }])(
+		'allows enabling broadcast with $permissions',
+		async ({ permissions }) => {
+			const { enableBroadcast } = renderPage({ panel: true, permissions });
+			expect(await screen.findByText('Presence_broadcast_enable_description')).toBeVisible();
+			await userEvent.click(screen.getByLabelText('Service_status'));
+			await waitFor(() => expect(enableBroadcast).toHaveBeenCalledTimes(1));
+		},
+	);
 });

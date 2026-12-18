@@ -98,7 +98,6 @@ export const performMigrationProcedure = async (): Promise<void> => {
 		await upsertPermissions();
 
 		await moveRetentionSetting();
-
 	});
 
 	// another instance may have run the migrations after this one loaded its settings, and it has no way to tell this one

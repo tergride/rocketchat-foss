@@ -99,34 +99,16 @@ export const parseMessageAttachments = <T extends MessageAttachment>(
 	autoTranslateOptions: { autoTranslateLanguage?: string; translated: boolean },
 ): T[] => attachments.map((attachment) => parseMessageAttachment(attachment, parseOptions, autoTranslateOptions));
 
-const isNotNullOrUndefined = (value: unknown): boolean => value !== null && value !== undefined;
-
 // In a previous version of the app, some values were being set to null.
 // This is a workaround to remove those null values.
 // A migration script should be created to remove this code.
-export const removePossibleNullMessageValues = <TMessage extends IMessage = IMessage>({
-	editedBy,
-	editedAt,
-	emoji,
-	avatar,
-	alias,
-	customFields,
-	groupable,
-	attachments,
-	reactions,
-	...message
-}: any): TMessage => ({
-	...message,
-	...(isNotNullOrUndefined(editedBy) && { editedBy }),
-	...(isNotNullOrUndefined(editedAt) && { editedAt }),
-	...(isNotNullOrUndefined(emoji) && { emoji }),
-	...(isNotNullOrUndefined(avatar) && { avatar }),
-	...(isNotNullOrUndefined(alias) && { alias }),
-	...(isNotNullOrUndefined(customFields) && { customFields }),
-	...(isNotNullOrUndefined(groupable) && { groupable }),
-	...(isNotNullOrUndefined(attachments) && { attachments }),
-	...(isNotNullOrUndefined(reactions) && { reactions }),
-});
+export const removePossibleNullMessageValues = <TMessage extends IMessage>(message: TMessage): TMessage => {
+	const cleaned = { ...message };
+	for (const key of ['editedBy', 'editedAt', 'emoji', 'avatar', 'alias', 'customFields', 'groupable', 'attachments', 'reactions']) {
+		if (Reflect.get(cleaned, key) == null) Reflect.deleteProperty(cleaned, key);
+	}
+	return cleaned;
+};
 
 const textToMessageToken = (textOrRoot: string | Root, parseOptions: Options): Root => {
 	if (!textOrRoot) {

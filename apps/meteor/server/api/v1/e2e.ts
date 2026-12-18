@@ -525,9 +525,4 @@ const e2eEndpoints = API.v1
  *                $ref: '#/components/schemas/ApiFailureV1'
  */
 
-type E2eEndpoints = ExtractRoutesFromAPI<typeof e2eEndpoints>;
-
-declare module '@rocket.chat/rest-typings' {
-	// oxlint-disable-next-line @typescript-eslint/no-empty-interface
-	interface Endpoints extends E2eEndpoints {}
-}
+export type E2eEndpoints = ExtractRoutesFromAPI<typeof e2eEndpoints>;

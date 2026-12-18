@@ -5,7 +5,6 @@ import os from 'node:os';
 import { Analytics, Team, VideoConf, Presence } from '@rocket.chat/core-services';
 import type { IStats, ISetting } from '@rocket.chat/core-typings';
 import { UserStatus } from '@rocket.chat/core-typings';
-import { License } from '../../../community';
 import {
 	NotificationQueue,
 	Rooms,
@@ -37,6 +36,7 @@ import { getStatistics as getEnterpriseStatistics } from './getEEStatistics';
 import { getImporterStatistics } from './getImporterStatistics';
 import { getServicesStatistics } from './getServicesStatistics';
 import { Info } from '../../../../rocketchat.info';
+import { License } from '../../../community';
 import { readSecondaryPreferred } from '../../../database/readSecondaryPreferred';
 import { db } from '../../../database/utils';
 import { getMatrixFederationStatistics } from '../../../services/federation/infrastructure/rocket-chat/adapters/Statistics';

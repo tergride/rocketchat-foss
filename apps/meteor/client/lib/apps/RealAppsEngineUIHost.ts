@@ -21,7 +21,8 @@ export class RealAppsEngineUIHost extends AppsEngineUIHost {
 	}
 
 	private getUserAvatarUrl(username: string) {
-		const avatarUrl = getUserAvatarURL(username)!;
+		const avatarUrl = getUserAvatarURL(username);
+		if (!avatarUrl) return '';
 
 		if (!avatarUrl.startsWith('http') && !avatarUrl.startsWith('data')) {
 			return `${this._baseURL}${avatarUrl}`;
@@ -41,29 +42,33 @@ export class RealAppsEngineUIHost extends AppsEngineUIHost {
 		try {
 			const { members } = await sdk.rest.get('/v1/groups.members', { roomId: id });
 
-			cachedMembers = members.map(({ _id, username }): IExternalComponentUserInfo => ({
-				id: _id,
-				username: username!,
-				avatarUrl: this.getUserAvatarUrl(username!),
-			}));
+			cachedMembers = members
+				.filter((member): member is typeof member & { username: string } => Boolean(member.username))
+				.map(({ _id, username }): IExternalComponentUserInfo => ({
+					id: _id,
+					username,
+					avatarUrl: this.getUserAvatarUrl(username),
+				}));
 		} catch (error) {
 			console.warn(error);
 		}
 
 		return {
 			id,
-			slugifiedName: slugifiedName!,
+			slugifiedName: slugifiedName ?? id,
 			members: cachedMembers,
 		};
 	}
 
 	async getClientUserInfo(): Promise<IExternalComponentUserInfo> {
-		const { username, _id } = getUser()!;
+		const user = getUser();
+		if (!user?.username) throw new Error('User not found');
+		const { username, _id } = user;
 
 		return {
 			id: _id,
-			username: username!,
-			avatarUrl: this.getUserAvatarUrl(username!) || '',
+			username,
+			avatarUrl: this.getUserAvatarUrl(username) || '',
 		};
 	}
 }

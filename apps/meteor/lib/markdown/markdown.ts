@@ -7,6 +7,7 @@ import { escapeHTML } from '@rocket.chat/tools';
 import { filtered } from './parser/filtered/filtered';
 import { code } from './parser/original/code';
 import { original } from './parser/original/original';
+import type { MarkdownMessage, MarkdownOptions } from './parser/original/token';
 
 const parsers = {
 	original,
@@ -28,18 +29,18 @@ class MarkdownClass {
 		return this.mountTokensBack(this.parseMessageNotEscaped(message)).html;
 	}
 
-	parseMessageNotEscaped(message: any) {
+	parseMessageNotEscaped(message: MarkdownMessage) {
 		// links stay unparsed: unlike omitting the options, an empty object enables no link schemes
 		return parsers.original(message, {});
 	}
 
-	mountTokensBackRecursively(message: any, tokenList: any[], useHtml = true) {
+	mountTokensBackRecursively(message: MarkdownMessage, tokenList: NonNullable<MarkdownMessage['tokens']>, useHtml = true) {
 		const missingTokens = [];
 
 		if (tokenList.length > 0) {
 			for (const { token, text, noHtml } of tokenList) {
 				if (message.html.indexOf(token) >= 0) {
-					message.html = message.html.replace(token, () => (useHtml ? text : noHtml)); // Uses lambda so doesn't need to escape $
+					message.html = message.html.replace(token, () => (useHtml ? text : (noHtml ?? text))); // Uses lambda so doesn't need to escape $
 				} else {
 					missingTokens.push({ token, text, noHtml });
 				}
@@ -53,7 +54,7 @@ class MarkdownClass {
 		}
 	}
 
-	mountTokensBack(message: any, useHtml = true) {
+	mountTokensBack(message: MarkdownMessage, useHtml = true) {
 		if (message.tokens) {
 			this.mountTokensBackRecursively(message, message.tokens, useHtml);
 		}
@@ -61,20 +62,19 @@ class MarkdownClass {
 		return message;
 	}
 
-	code(message: any) {
+	code(message: MarkdownMessage) {
 		return code(message);
 	}
 }
 
 export const Markdown = new MarkdownClass();
 
-export const createMarkdownMessageRenderer =
-	(options: { supportSchemesForLink?: string; headers?: boolean; rootUrl?: string }) => (message: any) => {
-		if (!message?.html?.trim()) {
-			return message;
-		}
+export const createMarkdownMessageRenderer = (options: MarkdownOptions) => (message: MarkdownMessage | undefined) => {
+	if (!message?.html?.trim()) {
+		return message;
+	}
 
-		return parsers.original(message, options);
-	};
+	return parsers.original(message, options);
+};
 
-export const createMarkdownNotificationRenderer = () => (message: any) => parsers.filtered(message);
+export const createMarkdownNotificationRenderer = () => (message: string) => parsers.filtered(message);

@@ -106,13 +106,15 @@ export const customRender = (html: string) => {
 	if (emojisMatchGroup !== emoji.packages.emojiCustom._regexpSignature) {
 		emoji.packages.emojiCustom._regexpSignature = emojisMatchGroup;
 		emoji.packages.emojiCustom._regexp = new RegExp(
-			`<object[^>]*>.*?<\/object>|<span[^>]*>.*?<\/span>|<(?:object|embed|svg|img|div|span|p|a)[^>]*>|(${emojisMatchGroup})`,
+			`<object[^>]*>.*?</object>|<span[^>]*>.*?</span>|<(?:object|embed|svg|img|div|span|p|a)[^>]*>|(${emojisMatchGroup})`,
 			'gi',
 		);
 		emoji.dispatchUpdate();
 	}
 
-	html = html.replace(emoji.packages.emojiCustom._regexp!, (shortname) => {
+	const pattern = emoji.packages.emojiCustom._regexp;
+	if (!pattern) return html;
+	html = html.replace(pattern, (shortname) => {
 		if (typeof shortname === 'undefined' || shortname === '' || (emoji.packages.emojiCustom.list?.indexOf(shortname) ?? -1) === -1) {
 			return shortname;
 		}
@@ -120,14 +122,15 @@ export const customRender = (html: string) => {
 		let emojiAlias = shortname.replace(/:/g, '');
 
 		let dataCheck = emoji.list[shortname];
-		if (dataCheck.aliasOf) {
+		if (dataCheck?.aliasOf) {
 			emojiAlias = dataCheck.aliasOf;
 			dataCheck = emoji.list[`:${emojiAlias}:`];
 		}
 
+		if (!dataCheck?.extension) return shortname;
 		return `<span class="emoji emoji--custom" style="background-image:url(${getEmojiUrlFromName(
 			emojiAlias,
-			dataCheck.extension!,
+			dataCheck.extension,
 			dataCheck.etag,
 		)});" data-emoji="${emojiAlias}" title="${shortname}">${shortname}</span>`;
 	});

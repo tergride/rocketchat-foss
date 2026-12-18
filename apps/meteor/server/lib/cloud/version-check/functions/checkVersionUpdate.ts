@@ -1,7 +1,7 @@
 import type { IUser } from '@rocket.chat/core-typings';
-import { License } from '../../../../community';
 import { Users } from '@rocket.chat/models';
 
+import { License } from '../../../../community';
 import { i18n } from '../../../i18n';
 import { sendMessagesToAdmins } from '../../../sendMessagesToAdmins';
 import logger from '../logger';

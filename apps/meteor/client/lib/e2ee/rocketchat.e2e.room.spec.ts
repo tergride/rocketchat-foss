@@ -1,4 +1,5 @@
 import * as Aes from './crypto/aes';
+import { e2e } from './rocketchat.e2e';
 import { E2ERoom } from './rocketchat.e2e.room';
 import { createFakeMessage, createFakeSubscription } from '../../../tests/mocks/data';
 import { Subscriptions } from '../../stores';
@@ -31,13 +32,17 @@ class FakeResponse {
 const makeRoom = () => new E2ERoom('user-1', { _id: 'room-1', t: 'p', encrypted: true } as any);
 
 describe('E2ERoom.createGroupKey', () => {
+	const originalPublicKey = e2e.publicKey;
+
 	beforeEach(() => {
 		jest.clearAllMocks();
+		e2e.publicKey = 'public-key';
 		(Aes.generate as jest.Mock).mockResolvedValue('group-key');
 		(Aes.exportJwk as jest.Mock).mockResolvedValue({ k: 'jwk' });
 	});
 
 	afterEach(() => {
+		e2e.publicKey = originalPublicKey;
 		jest.restoreAllMocks();
 	});
 
@@ -54,6 +59,14 @@ describe('E2ERoom.createGroupKey', () => {
 		expect(e2eRoom.keyID).toBeUndefined();
 		expect(sdk.rest.post).toHaveBeenCalledTimes(1); // only setRoomKeyID was called
 		expect(sdk.rest.post).toHaveBeenCalledWith('/v1/e2e.setRoomKeyID', { rid: e2eRoom.roomId, keyID: expect.any(String) });
+	});
+
+	it('does not claim the room key when the user has no public key', async () => {
+		e2e.publicKey = undefined;
+		const room = makeRoom();
+
+		expect(await room.createGroupKey()).toBe(false);
+		expect(sdk.rest.post).not.toHaveBeenCalled();
 	});
 
 	it('should return true and distribute the key when it wins the race', async () => {

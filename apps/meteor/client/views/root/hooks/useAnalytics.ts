@@ -50,8 +50,8 @@ export const useAnalytics = (): void => {
 			f.parentNode?.insertBefore(j, f);
 
 			// injecting the dataLayer into the windows global object
-			const w: Window & { dataLayer?: any } = window;
-			const dataLayer = w.dataLayer || [];
+			const w: Window & { dataLayer?: unknown[] } = window;
+			const dataLayer: unknown[] = w.dataLayer ?? [];
 			const gtag = (key: string, value: any) => {
 				dataLayer.push(key, value);
 			};
@@ -59,20 +59,19 @@ export const useAnalytics = (): void => {
 			gtag('config', googleId);
 		} else {
 			// Google Analytics 3
-			(function (i, s, o, g, r: 'ga', a?: any, m?: any) {
-				i.GoogleAnalyticsObject = r;
-				((i[r] =
-					i[r] ||
-					function (...args) {
-						((i[r] as any).q = (i[r] as any).q || []).push(args);
-					}),
-					((i[r] as any).l = new Date().getTime()));
-
-				((a = s.createElement(o)), (m = s.getElementsByTagName(o)[0]));
-				a.async = 1;
-				a.src = g;
-				m.parentNode.insertBefore(a, m);
-			})(window, document, 'script', 'https://www.google-analytics.com/analytics.js', 'ga');
+			window.GoogleAnalyticsObject = 'ga';
+			const ga: NonNullable<Window['ga']> & { q?: unknown[][]; l?: number } =
+				window.ga ??
+				((...args: unknown[]) => {
+					(ga.q ??= []).push(args);
+				});
+			ga.l = Date.now();
+			window.ga = ga;
+			const script = document.createElement('script');
+			script.async = true;
+			script.src = 'https://www.google-analytics.com/analytics.js';
+			const first = document.getElementsByTagName('script')[0];
+			first?.parentNode?.insertBefore(script, first);
 
 			window.ga?.('create', googleId, 'auto');
 			window.ga?.('send', 'pageview');

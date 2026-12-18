@@ -21,7 +21,6 @@ const PermissionsPage = () => {
 	const paginationData = usePagination();
 	const { permissions, total, roleList } = usePermissionsAndRoles(type, filter, paginationData.itemsPerPage, paginationData.current);
 
-
 	return (
 		<Page flexDirection='row'>
 			<Page>

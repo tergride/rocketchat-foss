@@ -41,8 +41,8 @@ export const replace = (str: string, data: { [key: string]: unknown } = {}): str
 		Site_URL_Slash: settings.get<string>('Site_Url')?.replace(/\/?$/, '/'),
 		...(data.name
 			? {
-					fname: strLeft(String(data.name), ' '),
-					lname: strRightBack(String(data.name), ' '),
+					fname: strLeft(typeof data.name === 'string' ? data.name : '', ' '),
+					lname: strRightBack(typeof data.name === 'string' ? data.name : '', ' '),
 				}
 			: {}),
 		...data,
@@ -62,7 +62,9 @@ export const replaceEscaped = (str: string, data: { [key: string]: unknown } = {
 		Site_Url: siteUrl ? escapeHTML(siteUrl) : undefined,
 		...Object.entries(data).reduce<{ [key: string]: string }>((ret, [key, value]) => {
 			if (value !== undefined && value !== null) {
-				ret[key] = nonEscapeKeys.includes(key) ? String(value) : escapeHTML(String(value));
+				const text =
+					typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : JSON.stringify(value);
+				ret[key] = nonEscapeKeys.includes(key) ? text : escapeHTML(text);
 			}
 			return ret;
 		}, {}),

@@ -1,7 +1,7 @@
 import { Apps } from '@rocket.chat/apps';
 import type { IAppStorageItem } from '@rocket.chat/apps/dist/server/storage/IAppStorageItem';
-import { License } from '../../community';
 
+import { License } from '../../community';
 import { addMigration } from '../../lib/migrations';
 
 addMigration({

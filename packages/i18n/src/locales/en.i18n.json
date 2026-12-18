@@ -2764,6 +2764,7 @@
   "error-max-rooms-per-guest-reached": "The maximum number of rooms per guest has been reached.",
   "error-message-deleting-blocked": "Message deleting is blocked",
   "error-message-editing-blocked": "Message editing is blocked",
+  "error-message-not-sent": "Message could not be sent",
   "error-message-size-exceeded": "Message size exceeds message_MaxAllowedSize",
   "error-missing-unsubscribe-link": "You must provide the [unsubscribe] link.",
   "error-no-agents-available-for-service-on-department": "No agents are available for service on this department.",

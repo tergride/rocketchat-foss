@@ -158,9 +158,4 @@ const livechatCustomFieldsEndpoints = API.v1
 		},
 	);
 
-type LivechatCustomFieldsEndpoints = ExtractRoutesFromAPI<typeof livechatCustomFieldsEndpoints>;
-
-declare module '@rocket.chat/rest-typings' {
-	// oxlint-disable-next-line @typescript-eslint/no-empty-interface
-	interface Endpoints extends LivechatCustomFieldsEndpoints {}
-}
+export type LivechatCustomFieldsEndpoints = ExtractRoutesFromAPI<typeof livechatCustomFieldsEndpoints>;

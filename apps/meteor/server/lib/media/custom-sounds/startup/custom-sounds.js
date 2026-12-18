@@ -5,6 +5,7 @@ import { settings } from '../../../../settings';
 import { SystemLogger } from '../../../logger/system';
 import { RocketChatFile } from '../../file';
 
+/** @type {InstanceType<typeof RocketChatFile.GridFS | typeof RocketChatFile.FileSystem>} */
 export let RocketChatFileCustomSoundsInstance;
 
 const initializeCustomSoundsStorage = () => {

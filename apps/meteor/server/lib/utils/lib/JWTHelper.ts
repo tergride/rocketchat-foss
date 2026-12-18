@@ -49,7 +49,8 @@ export const validateAndDecodeJWT = (jwt: string, secret: string, options?: { au
 			return null;
 		}
 
-		return payload.context || null;
+		const context: Record<string, unknown> | undefined = payload.context;
+		return context || null;
 	} catch (error) {
 		return null;
 	}

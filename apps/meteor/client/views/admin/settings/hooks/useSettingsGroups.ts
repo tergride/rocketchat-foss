@@ -1,8 +1,9 @@
-import { isAvailableSetting } from '../../visibility';
 import type { ISetting } from '@rocket.chat/core-typings';
 import { useSettings } from '@rocket.chat/ui-contexts';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import { isAvailableSetting } from '../../visibility';
 
 export const useSettingsGroups = (filter: string): ISetting[] => {
 	const settings = useSettings();
@@ -27,17 +28,21 @@ export const useSettingsGroups = (filter: string): ISetting[] => {
 	return useMemo(() => {
 		const groupIds = Array.from(
 			new Set(
-				settings.filter(isAvailableSetting).filter(filterPredicate).map((setting) => {
-					if (setting.type === 'group') {
-						return setting._id;
-					}
+				settings
+					.filter(isAvailableSetting)
+					.filter(filterPredicate)
+					.map((setting) => {
+						if (setting.type === 'group') {
+							return setting._id;
+						}
 
-					return setting.group;
-				}),
+						return setting.group;
+					}),
 			),
 		);
 
-		return settings.filter(isAvailableSetting)
+		return settings
+			.filter(isAvailableSetting)
 			.filter(({ type, group, _id }) => type === 'group' && groupIds.includes(group || _id))
 			.sort((a, b) => t(a.i18nLabel || a._id).localeCompare(t(b.i18nLabel || b._id)));
 	}, [settings, filterPredicate, t]);

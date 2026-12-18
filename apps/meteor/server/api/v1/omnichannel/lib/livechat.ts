@@ -1,8 +1,8 @@
 import type { ILivechatAgent, ILivechatDepartment, ILivechatTrigger, ILivechatVisitor, IOmnichannelRoom } from '@rocket.chat/core-typings';
-import { License } from '../../../../community';
 import { EmojiCustom, LivechatTrigger, LivechatVisitors, LivechatRooms, LivechatDepartment } from '@rocket.chat/models';
 import { makeFunction } from '@rocket.chat/patch-injection';
 
+import { License } from '../../../../community';
 import { callbacks } from '../../../../lib/callbacks';
 import { normalizeAgent } from '../../../../lib/omnichannel/Helper';
 import { getInitSettings } from '../../../../lib/omnichannel/settings';

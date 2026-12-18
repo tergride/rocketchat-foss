@@ -103,6 +103,8 @@ export async function executeSendMessage(
 
 		const result = await sendMessage(user, message, room, { previewUrls: extraInfo?.previewUrls });
 
+		if (!result) throw new ClientSafeError('error-message-not-sent');
+
 		metrics.messagesSent.inc();
 		metrics.messagesSentTotal.inc();
 

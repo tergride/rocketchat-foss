@@ -1,6 +1,6 @@
-import { applyLicense } from '../../community';
 import { Settings } from '@rocket.chat/models';
 
+import { applyLicense } from '../../community';
 import { settings } from '../../settings';
 import { syncCloudData } from './syncWorkspace/syncCloudData';
 import { updateAuditedBySystem } from '../../settings/lib/auditedSettingUpdates';
@@ -120,5 +120,5 @@ export async function saveRegistrationDataManual({
 		publicKey,
 		registration_client_uri,
 	});
-	await applyLicense(licenseData.license, true);
+	applyLicense(licenseData.license, true);
 }

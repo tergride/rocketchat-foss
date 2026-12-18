@@ -234,5 +234,5 @@ export const sendFileMessage = async (
 
 	callbacks.runAsync('afterFileUpload', { user, room, message: msg });
 
-	return msg;
+	return Boolean(msg);
 };

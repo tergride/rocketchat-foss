@@ -64,7 +64,7 @@ const getRoomWithOptionToJoin = async (channelType: string, channelValue: string
 				nameOrId: channelValue,
 				type: 'd',
 			});
-		default:
+		default: {
 			const _channelValue = channelType + channelValue;
 
 			// Try to find the room by id or name if they didn't include the prefix.
@@ -91,6 +91,7 @@ const getRoomWithOptionToJoin = async (channelType: string, channelValue: string
 
 			// No room, so throw an error
 			throw new ClientSafeError('invalid-channel');
+		}
 	}
 };
 
@@ -204,6 +205,11 @@ export async function processWebhookMessage(
 			}
 		}
 		const messageReturn = await sendMessage(user, removeEmpty(message), roomData.room);
+		if (!messageReturn) {
+			if (!messageObj.separateResponse) throw new ClientSafeError('error-message-not-sent');
+			sentData.push({ channel: roomData.channel, error: 'error-message-not-sent' });
+			continue;
+		}
 		sentData.push({ channel: roomData.channel, message: messageReturn });
 	}
 

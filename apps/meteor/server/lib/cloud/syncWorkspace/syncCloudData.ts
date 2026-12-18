@@ -1,9 +1,9 @@
-import { DuplicatedLicenseError } from '../../../community';
 import { Settings } from '@rocket.chat/models';
 
 import { fetchWorkspaceSyncPayload } from './fetchWorkspaceSyncPayload';
 import { CloudWorkspaceAccessError } from '../../../../lib/errors/CloudWorkspaceAccessError';
 import { CloudWorkspaceRegistrationError } from '../../../../lib/errors/CloudWorkspaceRegistrationError';
+import { DuplicatedLicenseError } from '../../../community';
 import { callbacks } from '../../callbacks';
 import { SystemLogger } from '../../logger/system';
 import { buildWorkspaceRegistrationData } from '../buildRegistrationData';

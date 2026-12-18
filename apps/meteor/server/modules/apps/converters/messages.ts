@@ -16,7 +16,17 @@ import { convertMessageFiles } from './convertMessageFiles';
 type MessageData = Record<string, any>;
 
 export class AppMessagesConverter implements IAppMessagesConverter {
-	private mem = new WeakMap<object, Map<string, any>>();
+	private mem = new WeakMap<object, ReturnType<AppMessagesConverter['createCache']>>();
+
+	private createCache() {
+		const rooms = this.orch.getConverters().get('rooms');
+		const users = this.orch.getConverters().get('users');
+		return {
+			room: cachedFunction(rooms.convertById.bind(rooms)),
+			userById: cachedFunction(users.convertById.bind(users)),
+			userToApp: cachedFunction(users.convertToApp.bind(users)),
+		};
+	}
 
 	constructor(protected readonly orch: IAppServerOrchestrator) {
 		this.orch = orch;
@@ -83,21 +93,9 @@ export class AppMessagesConverter implements IAppMessagesConverter {
 			return undefined;
 		}
 
-		const cache =
-			this.mem.get(cacheObj as object) ??
-			new Map<string, any>([
-				['room', cachedFunction(this.orch.getConverters().get('rooms').convertById.bind(this.orch.getConverters().get('rooms')))],
-				[
-					'user.convertById',
-					cachedFunction(this.orch.getConverters().get('users').convertById.bind(this.orch.getConverters().get('users'))),
-				],
-				[
-					'user.convertToApp',
-					cachedFunction(this.orch.getConverters().get('users').convertToApp.bind(this.orch.getConverters().get('users'))),
-				],
-			]);
-
-		this.mem.set(cacheObj as object, cache);
+		const key = cacheObj ?? msgObj;
+		const cache = this.mem.get(key) ?? this.createCache();
+		this.mem.set(key, cache);
 
 		const { attachments, file: mainFile } = msgObj as MessageData;
 
@@ -121,7 +119,7 @@ export class AppMessagesConverter implements IAppMessagesConverter {
 			type: 't',
 			files: async (message: MessageData) => convertMessageFiles(message.files, attachments),
 			room: async (message: MessageData) => {
-				const result = await cache.get('room')(message.rid);
+				const result = await cache.room(message.rid);
 				delete message.rid;
 				return result;
 			},
@@ -133,7 +131,7 @@ export class AppMessagesConverter implements IAppMessagesConverter {
 					return undefined;
 				}
 
-				return cache.get('user.convertById')(editedBy._id);
+				return cache.userById(editedBy._id);
 			},
 			attachments: async (message: MessageData) => {
 				const result = await this._convertAttachmentsToApp(message.attachments, mainFile);
@@ -149,9 +147,7 @@ export class AppMessagesConverter implements IAppMessagesConverter {
 				const sender = message.u;
 
 				// When the message contains token, means the message is from the visitor(omnichannel)
-				const user = await (isMessageFromVisitor(msgObj)
-					? cache.get('user.convertToApp')(sender)
-					: cache.get('user.convertById')(sender._id));
+				const user = await (isMessageFromVisitor(msgObj) ? cache.userToApp(sender) : cache.userById(sender._id));
 
 				delete message.u;
 
@@ -160,7 +156,7 @@ export class AppMessagesConverter implements IAppMessagesConverter {
 				 * `sender` as undefined, so we need to add this fallback here.
 				 */
 
-				return user || cache.get('user.convertToApp')(sender);
+				return user || cache.userToApp(sender);
 			},
 		} as const;
 
@@ -270,7 +266,7 @@ export class AppMessagesConverter implements IAppMessagesConverter {
 			Object.assign(newMessage, message._unmappedProperties_);
 		}
 
-		return newMessage as unknown as Partial<IMessage>;
+		return newMessage;
 	}
 
 	_convertAppAttachments(attachments: any) {
@@ -278,12 +274,12 @@ export class AppMessagesConverter implements IAppMessagesConverter {
 			return undefined;
 		}
 
-		return attachments.map((attachment) =>
+		return attachments.map((attachment: MessageData & { timestamp?: Date | string }) =>
 			removeEmpty({
 				collapsed: attachment.collapsed,
 				color: attachment.color,
 				text: attachment.text,
-				ts: attachment.timestamp ? attachment.timestamp.toJSON() : attachment.timestamp,
+				ts: attachment.timestamp instanceof Date ? attachment.timestamp.toISOString() : attachment.timestamp,
 				message_link: attachment.timestampLink,
 				thumb_url: attachment.thumbnailUrl,
 				author_name: attachment.author ? attachment.author.name : undefined,
@@ -313,7 +309,7 @@ export class AppMessagesConverter implements IAppMessagesConverter {
 		);
 	}
 
-	async _convertAttachmentsToApp(attachments: any, mainFile: any) {
+	async _convertAttachmentsToApp(attachments: any, mainFile?: { _id: string }) {
 		if (typeof attachments === 'undefined' || !Array.isArray(attachments)) {
 			return undefined;
 		}
@@ -363,7 +359,7 @@ export class AppMessagesConverter implements IAppMessagesConverter {
 				delete attachment.ts;
 				return result;
 			},
-			fileId: (attachment: MessageData) => {
+			fileId: (attachment: MessageData & { fileId?: string }) => {
 				// If the attachment is missing the fileId, but there's only one file in the message, use that file's ID
 				if (!attachment.fileId && attachment.type === 'file' && mainFile?._id && attachments.length === 1) {
 					return mainFile._id;

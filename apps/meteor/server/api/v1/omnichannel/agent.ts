@@ -162,9 +162,4 @@ const livechatAgentsEndpoints = API.v1.post(
 	},
 );
 
-type LivechatAgentsEndpoints = ExtractRoutesFromAPI<typeof livechatAgentsEndpoints>;
-
-declare module '@rocket.chat/rest-typings' {
-	// oxlint-disable-next-line @typescript-eslint/no-empty-interface
-	interface Endpoints extends LivechatAgentsEndpoints {}
-}
+export type LivechatAgentsEndpoints = ExtractRoutesFromAPI<typeof livechatAgentsEndpoints>;

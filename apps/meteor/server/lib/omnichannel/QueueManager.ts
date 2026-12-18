@@ -5,7 +5,6 @@ import type {
 	ILivechatDepartment,
 	IOmnichannelRoomInfo,
 	IOmnichannelRoomExtraData,
-	AtLeast,
 	ILivechatInquiryRecord,
 	ILivechatVisitor,
 	IOmnichannelRoom,
@@ -107,7 +106,7 @@ export class QueueManager {
 			throw new Error('inquiry-not-found');
 		}
 
-		if (dbInquiry.status === 'ready') {
+		if (dbInquiry.status === LivechatInquiryStatus.READY) {
 			logger.debug({
 				msg: 'Inquiry is ready. Delegating to agent',
 				inquiryId: inquiry._id,
@@ -224,8 +223,6 @@ export class QueueManager {
 			logger.error({ msg: 'Room not found after inquiry verification', roomId: room._id });
 			throw new Error('room-not-found');
 		}
-
-		await this.dispatchInquiryPosition(inquiry, newRoom);
 	}
 
 	static async isRoomContactVerified(room: IOmnichannelRoom): Promise<boolean> {
@@ -375,15 +372,7 @@ export class QueueManager {
 			throw new Error('room-not-found');
 		}
 
-		await this.dispatchInquiryPosition(inquiry, newRoom);
 		return newRoom;
-	}
-
-	static async dispatchInquiryPosition(
-		_inquiry: ILivechatInquiryRecord,
-		_room: AtLeast<IOmnichannelRoom, 'servedBy' | 'departmentId'>,
-	): Promise<void> {
-		return;
 	}
 
 	static async unarchiveRoom(archivedRoom: IOmnichannelRoom) {

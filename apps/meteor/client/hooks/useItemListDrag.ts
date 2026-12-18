@@ -515,7 +515,7 @@ export const useItemListDrag = ({
 					return;
 				}
 
-				const anchor = (sourceElement.closest('a[href]') ?? sourceElement.querySelector('a[href]')) as HTMLAnchorElement | null;
+				const anchor = sourceElement.closest<HTMLAnchorElement>('a[href]') ?? sourceElement.querySelector<HTMLAnchorElement>('a[href]');
 				if (anchor?.href) {
 					event.dataTransfer.setData('text/uri-list', anchor.href);
 					event.dataTransfer.setData('text/plain', anchor.href);

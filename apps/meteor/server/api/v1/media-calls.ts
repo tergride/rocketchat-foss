@@ -91,12 +91,7 @@ const mediaCallsAnswerEndpoints = API.v1.post(
 	},
 );
 
-type MediaCallsAnswerEndpoints = ExtractRoutesFromAPI<typeof mediaCallsAnswerEndpoints>;
-
-declare module '@rocket.chat/rest-typings' {
-	// oxlint-disable-next-line @typescript-eslint/no-empty-interface
-	interface Endpoints extends MediaCallsAnswerEndpoints {}
-}
+export type MediaCallsAnswerEndpoints = ExtractRoutesFromAPI<typeof mediaCallsAnswerEndpoints>;
 
 type MediaCallsStateSignalsParams = {
 	contractId: string;
@@ -204,12 +199,7 @@ const mediaCallsStateEndpoints = API.v1
 		},
 	);
 
-type MediaCallsStateEndpoints = ExtractRoutesFromAPI<typeof mediaCallsStateEndpoints>;
-
-declare module '@rocket.chat/rest-typings' {
-	// oxlint-disable-next-line @typescript-eslint/no-empty-interface
-	interface Endpoints extends MediaCallsStateEndpoints {}
-}
+export type MediaCallsStateEndpoints = ExtractRoutesFromAPI<typeof mediaCallsStateEndpoints>;
 
 type MediaCallsInfoParams = {
 	callId: string;
@@ -269,9 +259,4 @@ const mediaCallsInfoEndpoints = API.v1.get(
 	},
 );
 
-type MediaCallsInfoEndpoints = ExtractRoutesFromAPI<typeof mediaCallsInfoEndpoints>;
-
-declare module '@rocket.chat/rest-typings' {
-	// oxlint-disable-next-line @typescript-eslint/no-empty-interface
-	interface Endpoints extends MediaCallsInfoEndpoints {}
-}
+export type MediaCallsInfoEndpoints = ExtractRoutesFromAPI<typeof mediaCallsInfoEndpoints>;

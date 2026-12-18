@@ -43,7 +43,7 @@ export class AppOAuthAppsBridge extends OAuthAppsBridge {
 		this.orch.debugLog(`The App ${appId} is getting the OAuth app by ID ${id}.`);
 		const data = await OAuthApps.findOne({ _id: id, appId });
 		if (data) {
-			const { _id, _createdAt, _createdBy, _updatedAt, ...rest } = data as any;
+			const { _id, _createdAt, _createdBy, _updatedAt, ...rest } = data;
 			return {
 				...rest,
 				id: _id,
@@ -52,7 +52,7 @@ export class AppOAuthAppsBridge extends OAuthAppsBridge {
 					id: _createdBy._id,
 					username: _createdBy.username,
 				},
-				updatedAt: _updatedAt,
+				updatedAt: _updatedAt.toISOString(),
 			};
 		}
 

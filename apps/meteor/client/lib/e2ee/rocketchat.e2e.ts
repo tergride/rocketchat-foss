@@ -1,6 +1,7 @@
 import type { IE2EEMessage, IMessage, IRoom, IUser, IUploadWithUser, Serialized, IE2EEPinnedMessage } from '@rocket.chat/core-typings';
 import { isE2EEMessage, isEncryptedMessageContent } from '@rocket.chat/core-typings';
 import { Emitter } from '@rocket.chat/emitter';
+import type { OperationParams } from '@rocket.chat/rest-typings';
 import { isTruthy } from '@rocket.chat/tools';
 import { imperativeModal } from '@rocket.chat/ui-client';
 import type { SubscriptionWithRoom } from '@rocket.chat/ui-contexts';
@@ -748,7 +749,7 @@ class E2E extends Emitter {
 					const getQuotedMessage = await sdk.rest.get('/v1/chat.getMessage', { msgId });
 					quotedMessage = getQuotedMessage?.message;
 				} catch (error) {
-					console.error(`Error getting quoted message: ${error}`);
+					console.error('Error getting quoted message:', error);
 					return;
 				}
 
@@ -791,7 +792,7 @@ class E2E extends Emitter {
 							return;
 						}
 
-						return [room, usersWithKeys];
+						return [room, usersWithKeys] as const;
 					}),
 				)
 			).filter(isTruthy),
@@ -858,7 +859,8 @@ class E2E extends Emitter {
 				return;
 			}
 
-			const userKeysWithRooms = await this.getSuggestedE2EEKeys(usersWaitingForE2EKeys);
+			const userKeysWithRooms: OperationParams<'POST', '/v1/e2e.provideUsersSuggestedGroupKeys'>['usersSuggestedGroupKeys'] =
+				await this.getSuggestedE2EEKeys(usersWaitingForE2EKeys);
 
 			if (!Object.keys(userKeysWithRooms).length) {
 				return;

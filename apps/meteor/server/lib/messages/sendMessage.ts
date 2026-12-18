@@ -88,7 +88,7 @@ const validateAttachmentsActions = (attachmentActions: any) => {
 	});
 };
 
-const validateAttachment = (attachment: any) => {
+const validateAttachment = (attachment: { fields?: unknown[]; actions?: unknown[] }) => {
 	validateFieldsWhenPresent(attachment, {
 		color: isString,
 		text: isString,
@@ -199,7 +199,12 @@ export function prepareMessageObject(
  * Caller of the function should verify the Message_MaxAllowedSize if needed.
  * There might be same use cases which needs to override this setting. Example - sending error logs.
  */
-export const sendMessage = async function (user: any, message: any, room: any, options: SendMessageOptions = {}) {
+export const sendMessage = async function (
+	user: any,
+	message: any,
+	room: any,
+	options: SendMessageOptions = {},
+): Promise<IMessage | false | undefined> {
 	const { upsert = false, previewUrls } = options;
 
 	if (!user || !message || !room._id) {
@@ -274,5 +279,6 @@ export const sendMessage = async function (user: any, message: any, room: any, o
 
 	void notifyOnRoomChangedById(message.rid);
 
-	return message;
+	const savedMessage: IMessage = message;
+	return savedMessage;
 };
