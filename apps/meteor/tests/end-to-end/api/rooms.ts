@@ -5,7 +5,6 @@ import path from 'path';
 import type { Credentials } from '@rocket.chat/api-client';
 import type {
 	IMessage,
-	IRole,
 	IRoom,
 	ITeam,
 	IUpload,
@@ -31,7 +30,6 @@ import {
 	updateSetting,
 } from '../../data/permissions.helper';
 import { connectPresence } from '../../data/presence.helper';
-import { assignRoleToUser, createCustomRole, deleteCustomRole } from '../../data/roles.helper';
 import { actionRoom, createRoom, deleteRoom } from '../../data/rooms.helper';
 import { createTeam, deleteTeam } from '../../data/teams.helper';
 import { password } from '../../data/user';
@@ -4778,15 +4776,12 @@ describe('[Rooms]', () => {
 	});
 
 	describe('[/rooms.membersOrderedByRole]', () => {
-		const isEnterprise = Boolean(process.env.IS_EE);
-
 		let testChannel: IRoom;
 		let ownerUser: IUser;
 		let leaderUser: IUser;
 		let moderatorUser: IUser;
 		let memberUser1: IUser;
 		let memberUser2: IUser;
-		let customRole: IRole;
 
 		let ownerCredentials: { 'X-Auth-Token': string; 'X-User-Id': string };
 		let memberUser1Credentials: { 'X-Auth-Token': string; 'X-User-Id': string };
@@ -4806,12 +4801,6 @@ describe('[Rooms]', () => {
 				login(memberUser1.username, password),
 				login(memberUser2.username, password),
 			]);
-
-			customRole = await createCustomRole({
-				name: `customRole.${Random.id()}`,
-				scope: 'Subscriptions',
-				description: 'Custom Role',
-			});
 
 			// Create a public channel
 			const roomCreationResponse = await createRoom({
@@ -4857,9 +4846,6 @@ describe('[Rooms]', () => {
 		after(async () => {
 			await deleteRoom({ type: 'c', roomId: testChannel._id });
 			await Promise.all([ownerUser, moderatorUser, memberUser1, memberUser2].map((user) => deleteUser(user)));
-			if (isEnterprise && customRole) {
-				await deleteCustomRole({ roleId: customRole._id });
-			}
 		});
 
 		it('should return a list of members ordered by owner, leader, moderator, then members by default', async () => {
@@ -4980,34 +4966,6 @@ describe('[Rooms]', () => {
 			];
 
 			expect(usernames).to.deep.equal(expected);
-		});
-
-		it('should not be affected by custom roles when sorting', async () => {
-			if (!isEnterprise) {
-				return;
-			}
-			await Promise.all([
-				assignRoleToUser({ username: moderatorUser.username as string, roleId: customRole._id }),
-				assignRoleToUser({ username: memberUser2.username as string, roleId: customRole._id }),
-			]);
-
-			const response = await request
-				.get(api('rooms.membersOrderedByRole'))
-				.set(credentials)
-				.query({
-					roomId: testChannel._id,
-				})
-				.expect('Content-Type', 'application/json')
-				.expect(200);
-
-			expect(response.body).to.have.property('success', true);
-			const [first, second, third, fourth, fifth] = response.body.members;
-
-			expect(first.username).to.equal(ownerUser.username);
-			expect(second.username).to.equal(leaderUser.username);
-			expect(third.username).to.equal(moderatorUser.username);
-			expect(fourth.username).to.equal(memberUser1.username);
-			expect(fifth.username).to.equal(memberUser2.username);
 		});
 
 		describe('Sort by user status', () => {

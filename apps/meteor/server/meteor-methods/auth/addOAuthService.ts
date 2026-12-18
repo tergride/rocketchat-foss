@@ -3,7 +3,7 @@ import { License } from '../../community';
 
 import { hasPermissionAsync } from '../../lib/authorization/hasPermission';
 
-export const addOAuthServiceMethod = async (userId: string, name: string): Promise<void> => {
+export const addOAuthServiceMethod = async (userId: string, _name: string): Promise<void> => {
 	if ((await hasPermissionAsync(userId, 'add-oauth-service')) !== true) {
 		throw new ClientSafeError('error-action-not-allowed', 'Adding OAuth Services is not allowed', {
 			method: 'addOAuthService',

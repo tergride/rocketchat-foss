@@ -2,8 +2,6 @@ import { insertInitialData } from './initialData';
 import { reportServerRunning } from './serverRunning';
 import { startEmailInboxes } from '../features/EmailInbox/EmailInbox';
 import { createAutoTranslatePermissions } from '../lib/autotranslate/permissions';
-import { startCloudWorkspaceSync } from '../lib/cloud';
-import { scheduleVersionCheck } from '../lib/cloud/version-check';
 import { invalidateStaleImports } from '../lib/import/startup/setImportsToInvalid';
 import { loadOutgoingIntegrations } from '../lib/integrations/startup';
 import { registerMarkdownRenderers } from '../lib/messaging/markdown';
@@ -35,12 +33,6 @@ export const runStartupTasks = async (): Promise<void> => {
 	startEmailInboxes();
 	await insertInitialData();
 	await reportServerRunning();
-
-
-
-
-
-
 
 	await loadOutgoingIntegrations();
 	await removeLegacyThemeSettings();

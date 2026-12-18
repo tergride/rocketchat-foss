@@ -23,9 +23,7 @@ import { isVerifiedChannelInSource } from './contacts/isVerifiedChannelInSource'
 import { checkOnlineForDepartment } from './departmentsLib';
 import { afterInquiryQueued, afterRoomQueued, beforeDelegateAgent, beforeRouteChat, onNewRoom } from './hooks';
 import { checkOnlineAgents, getOnlineAgents } from './service-status';
-import { getInquirySortMechanismSetting } from './settings';
 import { i18n } from '../../../lib/i18n';
-import { getOmniChatSortQuery } from '../../../lib/livechat/inquiries';
 import { client, shouldRetryTransaction } from '../../database/utils';
 import { sendNotification } from '../../hooks/messages/sendNotificationsOnMessage';
 import { settings } from '../../settings';
@@ -382,8 +380,8 @@ export class QueueManager {
 	}
 
 	static async dispatchInquiryPosition(
-		inquiry: ILivechatInquiryRecord,
-		room: AtLeast<IOmnichannelRoom, 'servedBy' | 'departmentId'>,
+		_inquiry: ILivechatInquiryRecord,
+		_room: AtLeast<IOmnichannelRoom, 'servedBy' | 'departmentId'>,
 	): Promise<void> {
 		return;
 	}

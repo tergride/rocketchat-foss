@@ -6,49 +6,24 @@ import moment from 'moment';
 import { api, credentials, request } from '../api-data';
 import { updateEESetting, updateSetting } from '../permissions.helper';
 
-type ISaveBhApiWorkHour = Omit<ILivechatBusinessHour, '_id' | 'ts' | 'timezone'> & {
-	workHours: { day: string; start: string; finish: string; open: boolean }[];
-} & { departmentsToApplyBusinessHour?: string } & { timezoneName: string };
-
-export const saveBusinessHour = async (businessHour: POSTLivechatBusinessHoursSaveParams) => {
-	const { body } = await request.post(api('livechat/business-hours.save')).set(credentials).send(businessHour);
-
-	return body;
-};
-
-export const createCustomBusinessHour = async (departments: string[], open = true): Promise<ILivechatBusinessHour> => {
-	const name = `business-hour-${Date.now()}`;
-	const businessHour: POSTLivechatBusinessHoursSaveParams = {
-		name,
-		active: true,
-		type: LivechatBusinessHourTypes.CUSTOM,
-		workHours: getWorkHours(open),
-		timezoneName: 'Asia/Calcutta',
-		timezone: 'Asia/Calcutta',
-		departmentsToApplyBusinessHour: '',
-		daysOpen: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
-		daysTime: [
-			{ day: 'Monday', start: { time: '08:00' }, finish: { time: '18:00' }, open },
-			{ day: 'Tuesday', start: { time: '08:00' }, finish: { time: '18:00' }, open },
-			{ day: 'Wednesday', start: { time: '08:00' }, finish: { time: '18:00' }, open },
-			{ day: 'Thursday', start: { time: '08:00' }, finish: { time: '18:00' }, open },
-			{ day: 'Friday', start: { time: '08:00' }, finish: { time: '18:00' }, open },
-		],
+export const saveBusinessHour = async (
+	businessHour: ILivechatBusinessHour,
+	workHours: POSTLivechatBusinessHoursSaveParams['workHours'],
+	timezoneName = businessHour.timezone.name,
+) => {
+	const payload: POSTLivechatBusinessHoursSaveParams = {
+		_id: businessHour._id,
+		name: businessHour.name,
+		active: businessHour.active,
+		type: businessHour.type,
+		timezone: timezoneName,
+		timezoneName,
+		daysOpen: workHours.filter(({ open }) => open).map(({ day }) => day),
+		departmentsToApplyBusinessHour: businessHour.departments?.map(({ _id }) => _id).join(',') || '',
+		workHours,
 	};
 
-	if (departments.length) {
-		businessHour.departmentsToApplyBusinessHour = departments.join(',');
-	}
-
-	await saveBusinessHour(businessHour);
-
-	const existingBusinessHours: ILivechatBusinessHour[] = await getAllCustomBusinessHours();
-	const createdBusinessHour = existingBusinessHours.find((bh) => bh.name === name);
-	if (!createdBusinessHour) {
-		throw new Error('Could not create business hour');
-	}
-
-	return createdBusinessHour;
+	await request.post(api('livechat/business-hours.save')).set(credentials).send(payload).expect(200);
 };
 
 export const makeDefaultBusinessHourActiveAndClosed = async () => {
@@ -131,28 +106,6 @@ export const disableDefaultBusinessHour = async () => {
 	return request.post(api('livechat/business-hours.save')).set(credentials).send(disabledBusinessHour).expect(200);
 };
 
-const removeCustomBusinessHour = async (businessHourId: string) => {
-	return request
-		.post(api('livechat/business-hours.remove'))
-		.set(credentials)
-		.send({ _id: businessHourId, type: LivechatBusinessHourTypes.CUSTOM })
-		.expect(200);
-};
-
-const getAllCustomBusinessHours = async (): Promise<ILivechatBusinessHour[]> => {
-	const response = await request.get(api('livechat/business-hours')).set(credentials).expect(200);
-	return (response.body.businessHours || []).filter(
-		(businessHour: ILivechatBusinessHour) => businessHour.type === LivechatBusinessHourTypes.CUSTOM,
-	);
-};
-
-export const removeAllCustomBusinessHours = async () => {
-	const existingBusinessHours: ILivechatBusinessHour[] = await getAllCustomBusinessHours();
-
-	const promises = existingBusinessHours.map((businessHour) => removeCustomBusinessHour(businessHour._id));
-	await Promise.all(promises);
-};
-
 export const getDefaultBusinessHour = async (): Promise<ILivechatBusinessHour> => {
 	const response = await request
 		.get(api('livechat/business-hour'))
@@ -162,38 +115,12 @@ export const getDefaultBusinessHour = async (): Promise<ILivechatBusinessHour> =
 	return response.body.businessHour;
 };
 
-export const getCustomBusinessHourById = async (businessHourId: string): Promise<ILivechatBusinessHour> => {
-	const response = await request
-		.get(api('livechat/business-hour'))
-		.set(credentials)
-		.query({ type: LivechatBusinessHourTypes.CUSTOM, _id: businessHourId })
-		.expect(200);
-	return response.body.businessHour;
-};
-
-// TODO: Refactor logic so object passed is of the correct type for POST /livechat/business-hours.save. See: CORE-1552
 export const openOrCloseBusinessHour = async (businessHour: ILivechatBusinessHour, open: boolean) => {
-	const { _updatedAt, ts, ...cleanedBusinessHour } = businessHour;
-	const timezoneName = businessHour.timezone.name;
-
-	const enabledBusinessHour = {
-		...cleanedBusinessHour,
-		timezoneName,
-		timezone: timezoneName,
-		workHours: getWorkHours().map((workHour) => {
-			return {
-				...workHour,
-				open,
-			};
-		}),
-		departmentsToApplyBusinessHour: businessHour.departments?.map((department) => department._id).join(',') || '',
-	};
-
-	await saveBusinessHour(enabledBusinessHour as any);
+	await saveBusinessHour(businessHour, getWorkHours(open));
 };
 
-export const getWorkHours = (open = true): ISaveBhApiWorkHour['workHours'] => {
-	const workHours: ISaveBhApiWorkHour['workHours'] = [];
+export const getWorkHours = (open = true): POSTLivechatBusinessHoursSaveParams['workHours'] => {
+	const workHours: POSTLivechatBusinessHoursSaveParams['workHours'] = [];
 
 	for (let i = 0; i < 7; i++) {
 		workHours.push({

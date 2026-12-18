@@ -5,18 +5,7 @@ import type { IUploadDetails } from '@rocket.chat/apps-engine/definition/uploads
 import { Messages } from '@rocket.chat/models';
 
 import { FileUpload } from '../../../lib/media/file-upload';
-import { sendFileMessage } from '../../../meteor-methods/messages/sendFileMessage';
-import { sendFileLivechatMessage } from '../../../meteor-methods/omnichannel/sendFileLivechatMessage';
 import { settings } from '../../../settings';
-
-const getUploadDetails = (details: IUploadDetails): Partial<IUploadDetails> => {
-	const { threadId, ...rest } = details;
-	if (rest.visitorToken) {
-		const { userId, ...result } = rest;
-		return result;
-	}
-	return rest;
-};
 
 const assertValidThread = async ({ threadId, rid, visitorToken }: IUploadDetails): Promise<void> => {
 	if (!threadId) {
@@ -63,7 +52,7 @@ export class AppUploadBridge extends UploadBridge {
 		return result;
 	}
 
-	protected async createUpload(details: IUploadDetails, buffer: Buffer, appId: string): Promise<IUpload> {
+	protected async createUpload(details: IUploadDetails, _buffer: Buffer, appId: string): Promise<IUpload> {
 		this.orch.debugLog(`The App ${appId} is creating an upload "${details.name}"`);
 
 		if (!details.userId && !details.visitorToken) {

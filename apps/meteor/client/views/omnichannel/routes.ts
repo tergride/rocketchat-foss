@@ -2,6 +2,8 @@ import { lazy } from 'react';
 
 import { createRouteGroup } from '../../lib/createRouteGroup';
 
+const NotAuthorizedPage = lazy(() => import('../notAuthorized/NotAuthorizedPage'));
+
 declare module '@rocket.chat/ui-contexts' {
 	interface IRouterPaths {
 		'omnichannel-index': {
@@ -142,12 +144,12 @@ registerOmnichannelRoute('/businessHours/:context?/:type?/:id?', {
 
 registerOmnichannelRoute('/units/:context?/:id?', {
 	name: 'omnichannel-units',
-	component: lazy(() => import('./units/UnitsRoute')),
+	component: NotAuthorizedPage,
 });
 
 registerOmnichannelRoute('/tags/:context?/:id?', {
 	name: 'omnichannel-tags',
-	component: lazy(() => import('./tags/TagsRoute')),
+	component: NotAuthorizedPage,
 });
 
 registerOmnichannelRoute('/triggers/:context?/:id?', {
@@ -177,7 +179,7 @@ registerOmnichannelRoute('/analytics', {
 
 registerOmnichannelRoute('/monitors', {
 	name: 'omnichannel-monitors',
-	component: lazy(() => import('./monitors/MonitorsPageContainer')),
+	component: NotAuthorizedPage,
 });
 
 registerOmnichannelRoute('/sla-policies/:context?/:id?', {
@@ -192,7 +194,7 @@ registerOmnichannelRoute('/priorities/:context?/:id?', {
 
 registerOmnichannelRoute('/canned-responses/:context?/:id?', {
 	name: 'omnichannel-canned-responses',
-	component: lazy(() => import('./cannedResponses/modals/CannedResponsesRoute')),
+	component: NotAuthorizedPage,
 });
 
 registerOmnichannelRoute('/reports', {

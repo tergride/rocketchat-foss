@@ -4,7 +4,7 @@ import type { ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { GenericCard, GenericCardButton } from '../../../components/GenericCard';
-import CreateChannelModal from '../../../navbar/NavBarPagesGroup/actions/CreateChannelModalWithData';
+import CreateChannelModal from '../../../navbar/NavBarPagesGroup/actions/CreateChannelModal';
 
 const CreateChannelsCard = (props: Omit<ComponentProps<typeof Card>, 'type'>) => {
 	const { t } = useTranslation();

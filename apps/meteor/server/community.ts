@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { ILicenseV3 } from '@rocket.chat/core-typings';
 import type { MiddlewareHandler } from 'hono';
 import type { TypedOptions } from './api/definition';
 
@@ -10,7 +11,7 @@ export const License = {
   hasModule: (_name: string) => false,
   hasValidLicense: () => false,
   hasOfflineLicense: () => false,
-  getLicense: () => undefined,
+  getLicense: (): ILicenseV3 | undefined => undefined,
   getModules: () => [],
   getTags: (): { name: string }[] => [],
   getWorkspaceUrl: workspace,

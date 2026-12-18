@@ -22,7 +22,6 @@ jest.mock('./ComposerAnonymous', () => ({ __esModule: true, default: () => null 
 jest.mock('./ComposerBlocked', () => ({ __esModule: true, default: () => null }));
 jest.mock('./ComposerJoinWithPassword', () => ({ __esModule: true, default: () => null }));
 jest.mock('./ComposerSelectMessages', () => ({ __esModule: true, default: () => null }));
-jest.mock('./ComposerAirGappedRestricted', () => ({ __esModule: true, default: () => null }));
 
 jest.mock('../hooks/useIsRoomAbacLocked', () => ({
 	useIsRoomAbacLocked: () => isAbacLocked(),

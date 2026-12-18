@@ -8,10 +8,9 @@ import { Virtuoso } from 'react-virtuoso';
 
 import ContactInfoChannelsItem from './ContactInfoChannelsItem';
 import ListViewport from '../../../../../components/ListViewport';
-import useOutboundProvidersList from '../../../components/outboundMessage/hooks/useOutboundProvidersList';
 
 export type ContactInfoChannelsProps = {
-	contact: Pick<ILivechatContact, '_id' | 'unknown'>;
+	contact: Pick<ILivechatContact, '_id'>;
 };
 
 const ContactInfoChannels = ({ contact }: ContactInfoChannelsProps) => {
@@ -21,10 +20,6 @@ const ContactInfoChannels = ({ contact }: ContactInfoChannelsProps) => {
 	const { data, isError, isPending } = useQuery({
 		queryKey: ['getContactChannels', contact._id],
 		queryFn: () => getContactChannels({ contactId: contact._id }),
-	});
-
-	const { data: providers = [] } = useOutboundProvidersList({
-		select: (data) => data.providers.map((provider) => provider.providerId),
 	});
 
 	if (isPending) {
@@ -64,14 +59,7 @@ const ContactInfoChannels = ({ contact }: ContactInfoChannelsProps) => {
 								totalCount={data.channels.length}
 								overscan={25}
 								data={data?.channels}
-								itemContent={(index, data) => (
-									<ContactInfoChannelsItem
-										key={index}
-										{...data}
-										contact={contact}
-										canSendOutboundMessage={data.details.id ? providers.includes(data.details.id) : false}
-									/>
-								)}
+								itemContent={(index, data) => <ContactInfoChannelsItem key={index} {...data} />}
 							/>
 						</VirtualizedScrollbars>
 					</ListViewport>

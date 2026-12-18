@@ -1,10 +1,8 @@
-import type { LicenseInfo } from '@rocket.chat/core-typings';
-import { Badge, Box, Callout, Skeleton } from '@rocket.chat/fuselage';
+import { Badge, Skeleton } from '@rocket.chat/fuselage';
 import { useDebouncedValue, useStableCallback } from '@rocket.chat/fuselage-hooks';
 import type { UsersListStatusParamsGET } from '@rocket.chat/rest-typings';
 import type { OptionProp } from '@rocket.chat/ui-client';
 import {
-	ExternalLink,
 	ContextualbarHeader,
 	ContextualbarIcon,
 	ContextualbarTitle,
@@ -18,7 +16,7 @@ import {
 import { useRouteParameter, useRouter, useEndpoint, useSetting } from '@rocket.chat/ui-contexts';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 
 import AdminInviteUsers from './AdminInviteUsers';
 import AdminUserCreated from './AdminUserCreated';
@@ -32,9 +30,7 @@ import useFilteredUsers from './hooks/useFilteredUsers';
 import usePendingUsersCount from './hooks/usePendingUsersCount';
 import { PageTabs } from '../../../components/PageTabs';
 import { useCanManageUserStatus } from '../../../hooks/useCanManageUserStatus';
-import { useLicenseLimitsByBehavior } from '../../../hooks/useLicenseLimitsByBehavior';
 import { useShouldPreventAction } from '../../../hooks/useShouldPreventAction';
-import { useCheckoutUrl } from '../subscription/hooks/useCheckoutUrl';
 
 export type UsersFilters = {
 	text: string;
@@ -59,10 +55,7 @@ const getPendingUsersCounter = ({ isLoading, isSuccess, data }: ReturnType<typeo
 const AdminUsersPage = () => {
 	const { t } = useTranslation();
 
-
 	const isSeatsCapExceeded = useShouldPreventAction('activeUsers');
-	const { prevent_action: preventAction } = useLicenseLimitsByBehavior() ?? {};
-	const manageSubscriptionUrl = useCheckoutUrl();
 
 	const router = useRouter();
 	const context = useRouteParameter('context');
@@ -114,37 +107,12 @@ const AdminUsersPage = () => {
 		[context, isCreateUserDisabled],
 	);
 
-	const toTranslationKey = (key: keyof LicenseInfo['limits']) => t(`subscription.callout.${key}`);
-
 	return (
 		<Page flexDirection='row'>
 			<Page>
 				<PageHeader title={t('Users')}>
 					<UsersPageHeaderContent isSeatsCapExceeded={isSeatsCapExceeded} seatsCap={undefined} />
 				</PageHeader>
-				{preventAction?.includes('activeUsers') && (
-					<Box paddingInline='x24' paddingBlockEnd='x20'>
-						<Callout type='danger' title={t('subscription.callout.servicesDisruptionsOccurring')}>
-							<Trans
-								i18nKey='subscription.callout.description.limitsExceeded'
-								count={preventAction.length}
-								values={{ val: preventAction.map(toTranslationKey) }}
-							>
-								Your workspace exceeded the <>{preventAction.map(toTranslationKey)}</> license limit.
-								<ExternalLink
-									to={manageSubscriptionUrl({
-										target: 'callout',
-										action: 'prevent_action',
-										limits: preventAction.join(','),
-									})}
-								>
-									Manage your subscription
-								</ExternalLink>
-								to increase limits.
-							</Trans>
-						</Callout>
-					</Box>
-				)}
 				<PageTabs
 					items={[
 						{ id: 'all', label: t('All') },

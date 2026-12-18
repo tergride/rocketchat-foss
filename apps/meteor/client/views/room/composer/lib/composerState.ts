@@ -4,7 +4,6 @@
  */
 
 export type ComposerState =
-	| { kind: 'airGappedRestricted' }
 	| { kind: 'omnichannel' }
 	| { kind: 'federation'; blocked: boolean }
 	| { kind: 'anonymous' }

@@ -5,7 +5,6 @@ import { upsertPermissions } from '../../lib/authorization/upsertPermissions';
 import { migrateDatabase, onServerVersionChange } from '../../lib/migrations';
 import { settings } from '../../settings';
 import { reloadSettings } from '../../settings/startup';
-import { ensureCloudWorkspaceRegistered } from '../cloudRegistration';
 
 const { MIGRATION_VERSION = 'latest' } = process.env;
 

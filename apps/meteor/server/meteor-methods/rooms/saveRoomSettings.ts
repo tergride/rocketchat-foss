@@ -21,7 +21,6 @@ import { saveRoomReadOnly } from '../../lib/rooms/settings/saveRoomReadOnly';
 import { saveRoomSystemMessages } from '../../lib/rooms/settings/saveRoomSystemMessages';
 import { saveRoomTopic } from '../../lib/rooms/settings/saveRoomTopic';
 import { saveRoomType } from '../../lib/rooms/settings/saveRoomType';
-import { settings } from '../../settings';
 
 type RoomSettings = {
 	roomAvatar: string;
@@ -62,14 +61,8 @@ type RoomSettingsValidators = {
 const hasRetentionPolicy = (room: IRoom & { retention?: any }): room is IRoomWithRetentionPolicy =>
 	'retention' in room && room.retention !== undefined;
 
-const isAbacManagedTeam = (team: Partial<ITeam> | null, teamRoom: IRoom): boolean => {
-	return (
-		team?.type === TeamType.PRIVATE &&
-		false &&
-		Array.isArray(teamRoom?.abacAttributes) &&
-		teamRoom.abacAttributes.length > 0
-	);
-};
+const isAbacManagedTeam = (team: Partial<ITeam> | null, teamRoom: IRoom): boolean =>
+	team?.type === TeamType.PRIVATE && isABACManagedRoom(teamRoom);
 
 const guardABACManagedField = (room: IRoom, value: string | undefined, current: string | undefined, fieldName: string): void => {
 	if (!value && !current) {

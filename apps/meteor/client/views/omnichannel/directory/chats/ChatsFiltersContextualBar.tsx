@@ -7,7 +7,6 @@ import {
 	ContextualbarScrollableContent,
 	ContextualbarFooter,
 	ContextualbarDialog,
-	useHasLicenseModule,
 } from '@rocket.chat/ui-client';
 import { usePermission } from '@rocket.chat/ui-contexts';
 import { format } from 'date-fns/format';
@@ -16,7 +15,6 @@ import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 
 import { CurrentChatTags } from '../../additionalForms';
-import AutoCompleteUnits from '../../additionalForms/AutoCompleteUnits';
 import AutoCompleteDepartmentMultiple from '../../components/AutoCompleteDepartmentMultiple';
 import AutoCompleteMultipleAgent from '../../components/AutoCompleteMultipleAgent';
 import { useCustomFieldsQuery } from '../../hooks/useCustomFieldsQuery';
@@ -31,7 +29,6 @@ const ChatsFiltersContextualBar = ({ onClose }: ChatsFiltersContextualBarProps) 
 	const { t } = useTranslation();
 	const canViewLivechatRooms = usePermission('view-livechat-rooms');
 	const canViewCustomFields = usePermission('view-livechat-room-customfields');
-	const { data: isEnterprise = false } = useHasLicenseModule('livechat-enterprise');
 
 	const { data } = useCustomFieldsQuery();
 	const contactCustomFields = data?.customFields.filter((customField) => customField.scope !== 'visitor');
@@ -64,7 +61,6 @@ const ChatsFiltersContextualBar = ({ onClose }: ChatsFiltersContextualBarProps) 
 	const statusFieldId = useId();
 	const departmentFieldId = useId();
 	const tagsFieldId = useId();
-	const unitsFieldId = useId();
 
 	return (
 		<ContextualbarDialog onClose={onClose}>
@@ -144,18 +140,6 @@ const ChatsFiltersContextualBar = ({ onClose }: ChatsFiltersContextualBarProps) 
 						/>
 					</FieldRow>
 				</Field>
-				{isEnterprise && (
-					<Field>
-						<FieldLabel htmlFor={unitsFieldId}>{t('Units')}</FieldLabel>
-						<FieldRow>
-							<Controller
-								name='units'
-								control={control}
-								render={({ field: { value, onChange } }) => <AutoCompleteUnits id={unitsFieldId} value={value} onChange={onChange} />}
-							/>
-						</FieldRow>
-					</Field>
-				)}
 				{canViewCustomFields &&
 					contactCustomFields?.map((customField) => {
 						if (customField.type === 'select') {

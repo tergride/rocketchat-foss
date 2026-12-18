@@ -1,5 +1,4 @@
-import type { IAbacAttributeDefinition } from '@rocket.chat/core-typings';
-import { Box, Icon, Modal, Callout, ModalHeader, ModalTitle, ModalClose } from '@rocket.chat/fuselage';
+import { Box, Icon, Modal, ModalHeader, ModalTitle, ModalClose } from '@rocket.chat/fuselage';
 import { TextInput, ToggleSwitch, Field, FieldGroup, FieldLabel, FieldRow, FieldError, FieldHint } from '@rocket.chat/fuselage-forms';
 import type { TeamsCreateProps } from '@rocket.chat/rest-typings';
 import {
@@ -10,19 +9,11 @@ import {
 	useToastMessageDispatch,
 	useTranslation,
 } from '@rocket.chat/ui-contexts';
-import type { ComponentProps } from 'react';
 import { useId, memo, useEffect, useMemo } from 'react';
 import { Controller, FormProvider, useForm } from 'react-hook-form';
 
+import CreateRoomModalContent from './CreateRoomModalContent';
 import { useEncryptedRoomDescription } from './useEncryptedRoomDescription';
-import type { AbacRoomCreation } from '../../../components/ABAC/AbacRoomCreation';
-import {
-	AbacManagedField,
-	CreateRoomSteps,
-	getInitialAbacAttributes,
-	isAbacCreationBlocked,
-	useAbacCreationFlow,
-} from '../../../components/ABAC/AbacRoomCreation';
 import UserAutoCompleteMultiple from '../../../components/UserAutoCompleteMultiple';
 import { useCreateChannelTypePermission } from '../../../hooks/useCreateChannelTypePermission';
 import { useGoToRoom } from '../../../views/room/hooks/useGoToRoom';
@@ -35,21 +26,11 @@ type CreateTeamModalInputs = {
 	encrypted: boolean;
 	broadcast: boolean;
 	members?: string[];
-	isAbacManaged: boolean;
-	attributes: IAbacAttributeDefinition[];
 };
 
-export type CreateTeamModalProps = { onClose: () => void; onSuccess?: (rid: string) => void | Promise<void>; abac?: AbacRoomCreation };
+export type CreateTeamModalProps = { onClose: () => void; onSuccess?: (rid: string) => void | Promise<void> };
 
-const getNameIcon = (isAbacManaged: boolean, isPrivate: boolean): ComponentProps<typeof Icon>['name'] => {
-	if (isAbacManaged) {
-		return 'team-shield';
-	}
-
-	return isPrivate ? 'team-lock' : 'team';
-};
-
-const CreateTeamModal = ({ onClose, onSuccess, abac }: CreateTeamModalProps) => {
+const CreateTeamModal = ({ onClose, onSuccess }: CreateTeamModalProps) => {
 	const t = useTranslation();
 	const e2eEnabled = useSetting('E2E_Enable');
 	const e2eEnabledForPrivateByDefault = useSetting('E2E_Enabled_Default_PrivateRooms') && e2eEnabled;
@@ -73,8 +54,6 @@ const CreateTeamModal = ({ onClose, onSuccess, abac }: CreateTeamModalProps) => 
 	}, [allowSpecialNames, namesValidation]);
 
 	const canOnlyCreateOneType = useCreateChannelTypePermission();
-	const canCreatePrivate = canOnlyCreateOneType !== 'c';
-	const creationBlocked = isAbacCreationBlocked(abac, canCreatePrivate);
 
 	const validateTeamName = async (name: string): Promise<string | undefined> => {
 		if (!name) {
@@ -100,8 +79,6 @@ const CreateTeamModal = ({ onClose, onSuccess, abac }: CreateTeamModalProps) => 
 			encrypted: Boolean(e2eEnforcedForPrivate || e2eEnabledForPrivateByDefault),
 			broadcast: false,
 			members: [],
-			isAbacManaged: Boolean(abac?.enforced),
-			attributes: getInitialAbacAttributes(abac),
 		},
 	});
 
@@ -113,17 +90,13 @@ const CreateTeamModal = ({ onClose, onSuccess, abac }: CreateTeamModalProps) => 
 		formState: { errors, isSubmitting },
 	} = methods;
 
-	const { isPrivate, broadcast, readOnly, encrypted, isAbacManaged, members = [], attributes } = watch();
-
-	const abacFlow = useAbacCreationFlow({ abac, isAbacManaged, members, attributes });
+	const { isPrivate, broadcast, readOnly, encrypted } = watch();
 
 	useEffect(() => {
-		if (isAbacManaged) {
-			setValue('isPrivate', true);
-		} else if (canOnlyCreateOneType) {
+		if (canOnlyCreateOneType) {
 			setValue('isPrivate', canOnlyCreateOneType === 'p');
 		}
-	}, [isAbacManaged, canOnlyCreateOneType, setValue]);
+	}, [canOnlyCreateOneType, setValue]);
 
 	useEffect(() => {
 		if (!isPrivate) {
@@ -162,15 +135,11 @@ const CreateTeamModal = ({ onClose, onSuccess, abac }: CreateTeamModalProps) => 
 					encrypted,
 				},
 			},
-			...(abacFlow.isManaged && { abacAttributes: abacFlow.attributeMap }),
 		};
 
 		try {
-			const { team, skippedMembers } = await createTeamAction(params);
+			const { team } = await createTeamAction(params);
 			dispatchToastMessage({ type: 'success', message: t('Team_has_been_created') });
-			if (skippedMembers?.length) {
-				dispatchToastMessage({ type: 'info', message: t('ABAC_Members_Not_Added', { count: skippedMembers.length }) });
-			}
 			goToRoom(team.roomId);
 			void onSuccess?.(team.roomId);
 			onClose();
@@ -178,8 +147,6 @@ const CreateTeamModal = ({ onClose, onSuccess, abac }: CreateTeamModalProps) => 
 			dispatchToastMessage({ type: 'error', message: error });
 		}
 	};
-
-	const handleStepSubmit = handleSubmit((data) => abacFlow.submitStep(() => handleCreateTeam(data)));
 
 	const createTeamFormId = useId();
 
@@ -230,22 +197,19 @@ const CreateTeamModal = ({ onClose, onSuccess, abac }: CreateTeamModalProps) => 
 
 	return (
 		<FormProvider {...methods}>
-			<Modal aria-labelledby={`${createTeamFormId}-title`} onSubmit={handleStepSubmit} formId={createTeamFormId}>
+			<Modal aria-labelledby={`${createTeamFormId}-title`} onSubmit={handleSubmit(handleCreateTeam)} formId={createTeamFormId}>
 				<ModalHeader>
 					<ModalTitle id={`${createTeamFormId}-title`}>{t('Teams_New_Title')}</ModalTitle>
 					<ModalClose title={t('Close')} onClick={onClose} tabIndex={-1} />
 				</ModalHeader>
-				<CreateRoomSteps
-					abac={abac}
-					flow={abacFlow}
+				<CreateRoomModalContent
 					security={securityFields}
 					onCancel={onClose}
-					submitDisabled={!canCreateTeam || creationBlocked}
+					submitDisabled={!canCreateTeam}
 					isSubmitting={isSubmitting}
 					details={
 						<Box display='flex' flexDirection='column' gap={16} marginBlockEnd={24}>
 							<Box fontScale='p2'>{t('Teams_new_description')}</Box>
-							{creationBlocked && <Callout type='danger'>{t('ABAC_Room_Creation_Not_Allowed')}</Callout>}
 							<FieldGroup>
 								<Field>
 									<FieldLabel required>{t('Teams_New_Name_Label')}</FieldLabel>
@@ -260,7 +224,7 @@ const CreateTeamModal = ({ onClose, onSuccess, abac }: CreateTeamModalProps) => 
 											render={({ field }) => (
 												<TextInput
 													{...field}
-													endAddon={<Icon size='x20' name={getNameIcon(abacFlow.isManaged, isPrivate)} />}
+													endAddon={<Icon size='x20' name={isPrivate ? 'hashtag-lock' : 'hashtag'} />}
 													error={errors.name?.message}
 													aria-required='true'
 												/>
@@ -289,7 +253,6 @@ const CreateTeamModal = ({ onClose, onSuccess, abac }: CreateTeamModalProps) => 
 										)}
 									/>
 								</Field>
-								{abac && <AbacManagedField abac={abac} canCreatePrivate={canCreatePrivate} />}
 								<Field>
 									<FieldRow>
 										<FieldLabel>{t('Teams_New_Private_Label')}</FieldLabel>
@@ -299,8 +262,8 @@ const CreateTeamModal = ({ onClose, onSuccess, abac }: CreateTeamModalProps) => 
 											render={({ field: { onChange, value, ref } }) => (
 												<ToggleSwitch
 													onChange={onChange}
-													checked={isAbacManaged || (canOnlyCreateOneType ? canOnlyCreateOneType === 'p' : value)}
-													disabled={isAbacManaged || !!canOnlyCreateOneType}
+													checked={canOnlyCreateOneType ? canOnlyCreateOneType === 'p' : value}
+													disabled={!!canOnlyCreateOneType}
 													ref={ref}
 												/>
 											)}

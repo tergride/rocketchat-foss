@@ -6,7 +6,6 @@ import { useToastMessageDispatch, useAbsoluteUrl, useEndpoint, useSetModal } fro
 import { memo, useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
-import CreateOAuthModal from './CreateOAuthModal';
 import { strRight } from '../../../../../../lib/utils/stringUtils';
 import { useEditableSettingsGroupSections } from '../../../EditableSettingsContext';
 import SettingsGroupPage from '../../SettingsGroupPage';
@@ -34,7 +33,6 @@ function OAuthGroupPage({ _id, onClickBack, ...group }: OAuthGroupPageProps) {
 
 	const dispatchToastMessage = useToastMessageDispatch();
 	const refreshOAuthService = useEndpoint('POST', '/v1/settings.refreshOAuthServices');
-	const addOAuthService = useEndpoint('POST', '/v1/settings.addCustomOAuth');
 	const removeOAuthService = useEndpoint('POST', '/v1/settings.removeCustomOAuth');
 	const setModal = useSetModal();
 
@@ -46,20 +44,6 @@ function OAuthGroupPage({ _id, onClickBack, ...group }: OAuthGroupPageProps) {
 		} catch (error) {
 			dispatchToastMessage({ type: 'error', message: error });
 		}
-	};
-
-	const handleAddCustomOAuthButtonClick = (): void => {
-		const onConfirm = async (text: string): Promise<void> => {
-			try {
-				await addOAuthService({ name: text });
-				dispatchToastMessage({ type: 'success', message: t('Custom_OAuth_has_been_added') });
-			} catch (error) {
-				dispatchToastMessage({ type: 'error', message: error });
-			} finally {
-				setModal(null);
-			}
-		};
-		setModal(<CreateOAuthModal onConfirm={onConfirm} onClose={(): void => setModal(null)} />);
 	};
 
 	useEffect(() => {

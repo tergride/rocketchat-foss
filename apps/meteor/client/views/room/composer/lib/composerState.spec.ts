@@ -2,7 +2,6 @@ import type { ComposerStateInput } from './composerState';
 import { resolveComposerState } from './composerState';
 
 const input = (overrides: Partial<ComposerStateInput> = {}): ComposerStateInput => ({
-	isAirGappedRestricted: false,
 	isOmnichannel: false,
 	isFederation: false,
 	isFederationBlocked: false,
@@ -22,7 +21,6 @@ describe('resolveComposerState', () => {
 	});
 
 	it.each([
-		['airGappedRestricted', { isAirGappedRestricted: true }],
 		['omnichannel', { isOmnichannel: true }],
 		['anonymous', { isAnonymous: true }],
 		['readOnly', { isReadOnly: true }],
@@ -43,12 +41,6 @@ describe('resolveComposerState', () => {
 	});
 
 	describe('the order, when more than one holds', () => {
-		it('puts an air gap above everything', () => {
-			expect(resolveComposerState(input({ isAirGappedRestricted: true, isOmnichannel: true, isArchived: true })).kind).toBe(
-				'airGappedRestricted',
-			);
-		});
-
 		it('puts omnichannel above federation', () => {
 			expect(resolveComposerState(input({ isOmnichannel: true, isFederation: true })).kind).toBe('omnichannel');
 		});

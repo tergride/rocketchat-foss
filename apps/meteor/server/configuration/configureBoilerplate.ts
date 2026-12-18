@@ -22,11 +22,11 @@ export function getWebAppHash(arch: string): string | undefined {
 
 const { generateBoilerplate } = WebAppInternals;
 
-WebAppInternals.generateBoilerplate = function (...args: Parameters<typeof generateBoilerplate>) {
+WebAppInternals.generateBoilerplate = async function () {
 	for (const arch of Object.keys(WebApp.clientPrograms)) {
 		delete webAppHashes[arch];
 	}
-	return generateBoilerplate.apply(this, args);
+	return generateBoilerplate.call(this);
 };
 
 export function configureBoilerplate(settings: ICachedSettings): void {

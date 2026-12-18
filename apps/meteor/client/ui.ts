@@ -24,7 +24,6 @@ import { useThreadRoomAction } from './hooks/roomActions/useThreadRoomAction';
 import { useUploadedFilesListRoomAction } from './hooks/roomActions/useUploadedFilesListRoomAction';
 import { useUserInfoGroupRoomAction } from './hooks/roomActions/useUserInfoGroupRoomAction';
 import { useUserInfoRoomAction } from './hooks/roomActions/useUserInfoRoomAction';
-import { useCannedResponsesRoomAction } from './views/omnichannel/hooks/useCannedResponsesRoomAction';
 import { useContactProfileRoomAction } from './views/omnichannel/hooks/useContactProfileRoomAction';
 import { useOmnichannelExternalFrameRoomAction } from './views/omnichannel/hooks/useOmnichannelExternalFrameRoomAction';
 import { useRoomInfoRoomAction } from './views/omnichannel/hooks/useRoomInfoRoomAction';
@@ -37,7 +36,6 @@ export const roomActionHooks = [
 	useUserInfoRoomAction,
 	useThreadRoomAction,
 	useAutotranslateRoomAction,
-	useCannedResponsesRoomAction,
 	useCleanHistoryRoomAction,
 	useContactProfileRoomAction,
 	useDiscussionsRoomAction,

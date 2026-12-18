@@ -1,5 +1,4 @@
 import { Box, Button, Card, CardBody, CardControls, CardHeader, Icon, Tag } from '@rocket.chat/fuselage';
-import { useIsEnterprise } from '@rocket.chat/ui-client';
 import { useRole, useSettingSetValue, useSetting, useToastMessageDispatch, useRouter } from '@rocket.chat/ui-contexts';
 import type { ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -11,7 +10,6 @@ const CustomContentCard = (props: Omit<ComponentProps<typeof Card>, 'type'>) => 
 	const dispatchToastMessage = useToastMessageDispatch();
 	const router = useRouter();
 
-	const { data } = useIsEnterprise();
 	const isAdmin = useRole('admin');
 	const customContentBody = useSetting('Layout_Home_Body', '');
 	const isCustomContentBodyEmpty = customContentBody === '';
@@ -19,7 +17,6 @@ const CustomContentCard = (props: Omit<ComponentProps<typeof Card>, 'type'>) => 
 	const isCustomContentOnly = useSetting('Layout_Custom_Body_Only', false);
 
 	const setCustomContentVisible = useSettingSetValue('Layout_Home_Custom_Block_Visible');
-	const setCustomContentOnly = useSettingSetValue('Layout_Custom_Body_Only');
 
 	const handleChangeCustomContentVisibility = async () => {
 		try {
@@ -29,25 +26,9 @@ const CustomContentCard = (props: Omit<ComponentProps<typeof Card>, 'type'>) => 
 		}
 	};
 
-	const handleOnlyShowCustomContent = async () => {
-		try {
-			await setCustomContentOnly(!isCustomContentOnly);
-		} catch (error) {
-			dispatchToastMessage({ type: 'error', message: error });
-		}
-	};
-
-	const isEnterprise = data?.isEnterprise;
 	const willNotShowCustomContent = isCustomContentBodyEmpty || !isCustomContentVisible;
 
 	const userVisibilityTooltipText = isCustomContentVisible ? t('Now_Its_Visible_For_Everyone') : t('Now_Its_Visible_Only_For_Admins');
-
-	let customContentOnlyTooltipText = t('It_Will_Hide_All_Other_Content_Blocks_In_The_Homepage');
-	if (willNotShowCustomContent) {
-		customContentOnlyTooltipText = t('Action_Available_After_Custom_Content_Added_And_Visible');
-	} else if (isCustomContentOnly) {
-		customContentOnlyTooltipText = t('It_Will_Show_All_Other_Content_Blocks_In_The_Homepage');
-	}
 
 	if (isAdmin) {
 		return (

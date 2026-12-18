@@ -62,13 +62,6 @@ export const findOrCreateInvite = async (userId: string, invite: Pick<IInvite, '
 		});
 	}
 
-	if (false && room?.abacAttributes?.length) {
-		throw new ClientSafeError('error-invalid-room', 'Room is ABAC managed', {
-			method: 'findOrCreateInvite',
-			field: 'rid',
-		});
-	}
-
 	if (!(await roomCoordinator.getRoomDirectives(room.t).allowMemberAction(room, RoomMemberActions.INVITE, userId))) {
 		throw new ClientSafeError('error-room-type-not-allowed', 'Cannot create invite links for this room type', {
 			method: 'findOrCreateInvite',

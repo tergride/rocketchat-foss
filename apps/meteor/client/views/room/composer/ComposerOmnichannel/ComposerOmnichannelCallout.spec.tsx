@@ -8,10 +8,6 @@ import ComposerOmnichannelCallout from './ComposerOmnichannelCallout';
 import FakeRoomProvider from '../../../../../tests/mocks/client/FakeRoomProvider';
 import { createFakeContact, createFakeRoom } from '../../../../../tests/mocks/data';
 
-jest.mock('../../../omnichannel/contactInfo/tabs/ContactInfoChannels/useBlockChannel', () => ({
-	useBlockChannel: () => jest.fn(),
-}));
-
 const fakeVisitor = {
 	_id: faker.string.uuid(),
 	token: faker.string.uuid(),
@@ -35,7 +31,7 @@ it('should be displayed if contact is unknown', async () => {
 	await waitFor(() => expect(getContactMockFn).toHaveBeenCalled());
 	expect(screen.getByText('Unknown_contact_callout_description')).toBeVisible();
 	expect(screen.getByRole('button', { name: 'Add_contact' })).toBeVisible();
-	expect(screen.getByRole('button', { name: 'Block' })).toBeVisible();
+	expect(screen.queryByRole('button', { name: 'Block' })).not.toBeInTheDocument();
 	expect(screen.getByRole('button', { name: 'Dismiss' })).toBeVisible();
 });
 

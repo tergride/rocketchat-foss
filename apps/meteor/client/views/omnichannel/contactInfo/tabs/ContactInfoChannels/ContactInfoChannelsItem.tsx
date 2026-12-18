@@ -1,30 +1,16 @@
-import type { ILivechatContact, ILivechatContactChannel, Serialized } from '@rocket.chat/core-typings';
-import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemMeta, ItemRow, ItemTitle } from '@rocket.chat/fuselage';
-import type { GenericMenuItemProps } from '@rocket.chat/ui-client';
-import { GenericMenu } from '@rocket.chat/ui-client';
+import type { ILivechatContactChannel, Serialized } from '@rocket.chat/core-typings';
+import { Item, ItemContent, ItemDescription, ItemMedia, ItemMeta, ItemRow, ItemTitle } from '@rocket.chat/fuselage';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { useBlockChannel } from './useBlockChannel';
 import { OmnichannelRoomIcon } from '../../../../../components/RoomIcon/OmnichannelRoomIcon';
 import { useTimeFromNow } from '../../../../../hooks/useTimeFromNow';
-import { useOutboundMessageModal } from '../../../components/outboundMessage/modals/OutboundMessageModal';
 import { useVisitorInfo } from '../../../directory/hooks/useVisitorInfo';
 import { useOmnichannelSource } from '../../../hooks/useOmnichannelSource';
 
-export type ContactInfoChannelsItemProps = Serialized<ILivechatContactChannel> & {
-	contact?: Pick<ILivechatContact, '_id' | 'unknown'>;
-	canSendOutboundMessage?: boolean;
-};
+export type ContactInfoChannelsItemProps = Serialized<ILivechatContactChannel>;
 
-const ContactInfoChannelsItem = ({
-	contact,
-	visitor,
-	details,
-	blocked,
-	lastChat,
-	canSendOutboundMessage,
-}: ContactInfoChannelsItemProps) => {
+const ContactInfoChannelsItem = ({ visitor, details, blocked, lastChat }: ContactInfoChannelsItemProps) => {
 	const { t } = useTranslation();
 	const { getSourceLabel, getSourceName } = useOmnichannelSource();
 	const getTimeFromNow = useTimeFromNow(true);
@@ -42,34 +28,6 @@ const ContactInfoChannelsItem = ({
 		return typeof username === 'string' ? username : phone;
 	}, [visitorData?.externalIds, details, getSourceLabel]);
 
-	const handleBlockContact = useBlockChannel({ association: visitor, blocked });
-	const outboundMessageModal = useOutboundMessageModal();
-
-	const menuItems = useMemo(() => {
-		const items: GenericMenuItemProps[] = [
-			{
-				id: 'block',
-				icon: 'ban',
-				content: blocked ? t('Unblock') : t('Block'),
-				variant: 'danger',
-				onClick: handleBlockContact,
-			},
-		];
-
-		if (canSendOutboundMessage) {
-			items.unshift({
-				id: 'outbound-message',
-				icon: 'send',
-				disabled: contact?.unknown,
-				tooltip: contact?.unknown ? t('error-unknown-contact') : undefined,
-				content: t('Outbound_message'),
-				onClick: () => outboundMessageModal.open({ contactId: contact?._id, providerId: details.id }),
-			});
-		}
-
-		return items;
-	}, [blocked, canSendOutboundMessage, contact?._id, contact?.unknown, details.id, handleBlockContact, outboundMessageModal, t]);
-
 	return (
 		<Item role='listitem' inset='lg'>
 			{details && (
@@ -86,9 +44,6 @@ const ContactInfoChannelsItem = ({
 				</ItemRow>
 				{channelLabel && <ItemDescription>{channelLabel}</ItemDescription>}
 			</ItemContent>
-			<ItemActions reveal='hover'>
-				<GenericMenu detached title={t('Options')} sections={[{ items: menuItems }]} />
-			</ItemActions>
 		</Item>
 	);
 };

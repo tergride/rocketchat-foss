@@ -1,7 +1,5 @@
 import { api } from '@rocket.chat/core-services';
-import { Logger } from '@rocket.chat/logger';
 
-import { db } from '../database/utils';
 import { isRunningMs } from '../lib/isRunningMs';
 import { AISearchService } from './ai-search/service';
 import { AnalyticsService } from './analytics/service';
@@ -29,7 +27,6 @@ import { UiKitCoreAppService } from './uikit-core-app/service';
 import { UploadService } from './upload/service';
 import { UserService } from './user/service';
 import { VideoConfService } from './video-conference/service';
-import { i18n } from '../lib/i18n';
 import { AuthorizationLivechat } from '../lib/omnichannel/roomAccessValidator.internalService';
 
 export const registerServices = async (): Promise<void> => {

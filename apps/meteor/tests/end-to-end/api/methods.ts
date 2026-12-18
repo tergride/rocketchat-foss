@@ -1,17 +1,17 @@
 import { after, before, describe, it } from 'node:test';
 
 import type { Credentials } from '@rocket.chat/api-client';
-import type { IOmnichannelRoom, IRoom, IUser } from '@rocket.chat/core-typings';
+import type { IRoom, IUser } from '@rocket.chat/core-typings';
 import { expect } from 'chai';
 
 import { api, credentials, getCredentials, methodCall, methodCallAnon, request } from '../../data/api-data';
 import { closeOmnichannelRoom, createAgent, createLivechatRoom, createVisitor, makeAgentAvailable } from '../../data/livechat/rooms';
-import { updatePermission, updateSetting } from '../../data/permissions.helper';
+import { getSettingValueById, updatePermission, updateSetting } from '../../data/permissions.helper';
+import { connectPresence } from '../../data/presence.helper';
 import { createRoom, deleteRoom } from '../../data/rooms.helper';
 import { password } from '../../data/user';
 import type { TestUser } from '../../data/users.helper';
 import { createUser, deleteUser, login } from '../../data/users.helper';
-import { IS_EE } from '../../e2e/config/constants';
 
 describe('Meteor.methods', () => {
 	before((_t, done) => getCredentials(done));
@@ -274,7 +274,10 @@ describe('Meteor.methods', () => {
 			expect(res.body).to.have.property('error', 'You must be logged in to do this.');
 		});
 
-		it('should return all subscriptions', async () => {
+		it('should return all subscriptions', async (t) => {
+			const channel: IRoom = (await createRoom({ type: 'c', name: `channel.test.${Date.now()}` })).body.channel;
+			t.after(() => deleteRoom({ type: 'c', roomId: channel._id }));
+
 			const res = await request
 				.post(methodCall('subscriptions:get'))
 				.set(credentials)
@@ -295,6 +298,7 @@ describe('Meteor.methods', () => {
 			const data = JSON.parse(res.body.message);
 			expect(data).to.have.a.property('result').that.is.an('array');
 			expect(data.result.length).to.be.above(1);
+			expect(data.result.map(({ rid }: { rid: string }) => rid)).to.include(channel._id);
 		});
 
 		it('should return all subscriptions after the given date', async () => {
@@ -647,89 +651,25 @@ describe('Meteor.methods', () => {
 		});
 	});
 
-	(IS_EE ? describe : describe.skip)('[@auditGetAuditions] EE', () => {
-		let testUser: TestUser<IUser>;
-		let testUserCredentials: Credentials;
-
-		const now = new Date();
-		const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).toISOString();
-		const endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).toISOString();
-
-		before(async () => {
-			testUser = await createUser();
-			testUserCredentials = await login(testUser.username, password);
-		});
-
-		before(async () => {
-			await request.post(api('audit.messages')).set(credentials).send({
-				type: '',
-				msg: 'test1234',
-				startDate,
-				endDate,
-				rid: 'GENERAL',
-				users: [],
-			});
-		});
-
-		after(() => Promise.all([deleteUser(testUser)]));
-
-		it('should fail if the user does not have permissions to get auditions', async () => {
-			await request
-				.get(api('audit.auditions'))
-				.set(testUserCredentials)
-				.query({ startDate, endDate })
-				.expect('Content-Type', 'application/json')
-				.expect(403)
-				.expect((res) => {
-					expect(res.body).to.have.a.property('success', false);
-				});
-		});
-
-		it('should not return more user data than necessary - e.g. passwords, hashes, tokens', async () => {
-			await request
-				.get(api('audit.auditions'))
-				.set(credentials)
-				.query({ startDate, endDate })
-				.expect('Content-Type', 'application/json')
-				.expect(200)
-				.expect((res) => {
-					expect(res.body).to.have.a.property('success', true);
-					expect(res.body).to.have.a.property('auditions').that.is.an('array');
-					expect(res.body.auditions.length).to.be.greaterThan(0);
-					res.body.auditions.forEach((item: any) => {
-						expect(item).to.have.all.keys('_id', 'ts', 'results', 'u', 'fields', '_updatedAt');
-						expect(item.u).to.not.have.property('services');
-						expect(item.u).to.not.have.property('roles');
-						expect(item.u).to.not.have.property('lastLogin');
-						expect(item.u).to.not.have.property('statusConnection');
-						expect(item.u).to.not.have.property('emails');
-					});
-				});
-		});
-	});
-
-	describe('[@joinRoom]', async () => {
-		let room: IOmnichannelRoom;
-		let user: TestUser<IUser>;
-		let userCredentials: Credentials;
-
-		before(async () => {
+	describe('[@joinRoom]', () => {
+		it('should not allow an agent to join a closed livechat room', async (t) => {
+			const livechatEnabled = await getSettingValueById('Livechat_enabled');
 			await updateSetting('Livechat_enabled', true);
+			t.after(() => updateSetting('Livechat_enabled', livechatEnabled));
+
+			await connectPresence(t, credentials);
 			await createAgent();
 			await makeAgentAvailable();
 
 			const visitor = await createVisitor();
-			room = await createLivechatRoom(visitor.token);
+			const room = await createLivechatRoom(visitor.token);
 			await closeOmnichannelRoom(room._id);
 
-			user = await createUser();
+			const user = await createUser();
+			t.after(() => deleteUser(user));
 			await createAgent(user.username);
-			userCredentials = await login(user.username, password);
-		});
+			const userCredentials = await login(user.username, password);
 
-		after(() => Promise.all([deleteUser(user), updateSetting('Livechat_enabled', false)]));
-
-		it('should not allow an agent to join a closed livechat room', async () => {
 			await request
 				.post(api('rooms.join'))
 				.set(userCredentials)

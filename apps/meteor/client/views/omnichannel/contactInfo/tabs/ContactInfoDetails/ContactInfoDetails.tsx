@@ -42,7 +42,7 @@ const ContactInfoDetails = ({ contact, emails, phones, createdAt, customFieldEnt
 					<Label id={`${contact._id}-phones`}>{t('Phone')}</Label>
 					<ul aria-labelledby={`${contact._id}-phones`}>
 						{phones.map((phone) => (
-							<ContactInfoPhoneEntry key={phone} is='li' contact={contact} value={phone} />
+							<ContactInfoPhoneEntry key={phone} is='li' value={phone} />
 						))}
 					</ul>
 				</Field>

@@ -36,12 +36,6 @@ const buildRoutePath = (to: To): LocationPathname | `${LocationPathname}?${Locat
 		const { name, params = {}, search = {} } = to;
 
 		switch (name) {
-			case 'audit-home':
-				return `/audit${encodeSearchParameters(search)}`;
-
-			case 'audit-log':
-				return `/audit-log${encodeSearchParameters(search)}`;
-
 			case 'marketplace':
 				return `/marketplace/${params.context}/${params.page}${encodeSearchParameters(search)}`;
 		}

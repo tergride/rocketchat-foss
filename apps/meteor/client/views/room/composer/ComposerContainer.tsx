@@ -1,7 +1,6 @@
 import { memo } from 'react';
 
 import ComposerAbacLocked from './ComposerAbacLocked';
-import ComposerAirGappedRestricted from './ComposerAirGappedRestricted';
 import ComposerAnonymous from './ComposerAnonymous';
 import ComposerArchived from './ComposerArchived';
 import ComposerBlocked from './ComposerBlocked';
@@ -24,8 +23,6 @@ const ComposerContainer = ({ children, onSend, ...props }: ComposerContainerProp
 	const actions = useComposerActions({ tmid: props.tmid, onSend });
 
 	switch (state.kind) {
-		case 'airGappedRestricted':
-			return <ComposerAirGappedRestricted />;
 		case 'omnichannel':
 			return <ComposerOmnichannel {...props} actions={actions} />;
 		case 'federation':

@@ -25,7 +25,6 @@ import { createDirectMessage } from '../../../meteor-methods/messages/createDire
 import { createDiscussion } from '../../../meteor-methods/messages/createDiscussion';
 import { createChannelMethod } from '../../../meteor-methods/rooms/createChannel';
 import { createPrivateGroupMethod } from '../../../meteor-methods/rooms/createPrivateGroup';
-import { settings } from '../../../settings';
 
 const isAttributeDefinitionList = ajv.compile<IAbacAttributeDefinition[]>({
 	type: 'array',

@@ -1,8 +1,6 @@
 import { ClientSafeError } from '@rocket.chat/core-services';
 import { Invites, Rooms } from '@rocket.chat/models';
 
-import { settings } from '../../../settings';
-
 export const validateInviteToken = async (token: string) => {
 	if (!token || typeof token !== 'string') {
 		throw new ClientSafeError('error-invalid-token', 'The invite token is invalid.', {
@@ -22,13 +20,6 @@ export const validateInviteToken = async (token: string) => {
 	const room = await Rooms.findOneById(inviteData.rid);
 	if (!room) {
 		throw new ClientSafeError('error-invalid-room', 'The invite token is invalid.', {
-			method: 'validateInviteToken',
-			field: 'rid',
-		});
-	}
-
-	if (false && room?.abacAttributes?.length) {
-		throw new ClientSafeError('error-invalid-room', 'Room is ABAC managed', {
 			method: 'validateInviteToken',
 			field: 'rid',
 		});

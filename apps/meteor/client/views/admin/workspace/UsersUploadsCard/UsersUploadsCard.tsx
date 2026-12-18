@@ -1,8 +1,5 @@
 import type { IStats } from '@rocket.chat/core-typings';
-import { Button, Card, CardBody, CardControls } from '@rocket.chat/fuselage';
-import { useStableCallback } from '@rocket.chat/fuselage-hooks';
-import { useHasLicenseModule } from '@rocket.chat/ui-client';
-import { useRouter } from '@rocket.chat/ui-contexts';
+import { Card, CardBody } from '@rocket.chat/fuselage';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -18,14 +15,6 @@ export type UsersUploadsCardProps = {
 const UsersUploadsCard = ({ statistics }: UsersUploadsCardProps) => {
 	const { t } = useTranslation();
 	const formatMemorySize = useFormatMemorySize();
-
-	const router = useRouter();
-
-	const handleEngagement = useStableCallback(() => {
-		router.navigate('/admin/engagement');
-	});
-
-	const { data: canViewEngagement = false } = useHasLicenseModule('engagement-dashboard');
 
 	return (
 		<Card>
@@ -52,7 +41,6 @@ const UsersUploadsCard = ({ statistics }: UsersUploadsCardProps) => {
 					</WorkspaceCardSection>
 				</WorkspaceCardSections>
 			</CardBody>
-
 		</Card>
 	);
 };

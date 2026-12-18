@@ -1,5 +1,5 @@
 import { mockAppRoot } from '@rocket.chat/mock-providers';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import NavBarItemAdministrationMenu from './NavBarItemAdministrationMenu';
@@ -22,9 +22,13 @@ it('should display the workspace menu item if at least one admin permission is s
 	expect(await screen.findByRole('menuitem', { name: 'Workspace' })).toBeInTheDocument();
 });
 
-it('should display the omnichannel menu item if view-livechat-manager permission is set', async () => {
+it('should display the omnichannel menu item when Livechat is enabled and the user has permission', async () => {
 	render(<NavBarItemAdministrationMenu />, {
-		wrapper: mockAppRoot().withPermission('view-livechat-manager').withPermission('access-permissions').build(),
+		wrapper: mockAppRoot()
+			.withSetting('Livechat_enabled', true)
+			.withPermission('view-livechat-manager')
+			.withPermission('access-permissions')
+			.build(),
 	});
 
 	await handleMenuClick();
@@ -33,37 +37,10 @@ it('should display the omnichannel menu item if view-livechat-manager permission
 
 it('should not display any audit items if has at least one admin permission, some audit permission and the auditing module is not enabled', async () => {
 	render(<NavBarItemAdministrationMenu />, {
-		wrapper: mockAppRoot().withPermission('access-permissions').withPermission('can-audit').build(),
+		wrapper: mockAppRoot().withPermission('access-permissions').withPermission('can-audit').withPermission('can-audit-log').build(),
 	});
 
 	await handleMenuClick();
 	expect(screen.queryByRole('menuitem', { name: 'Messages' })).not.toBeInTheDocument();
-});
-
-it('should display audit items if has at least one admin permission, both audit permission and the auditing module is enabled', async () => {
-	render(<NavBarItemAdministrationMenu />, {
-		wrapper: mockAppRoot()
-			.withEndpoint('GET', '/v1/licenses.info', () => ({
-				license: {
-					license: {
-						// @ts-expect-error: just for testing
-						grantedModules: [{ module: 'auditing' }],
-					},
-					// @ts-expect-error: just for testing
-					activeModules: ['auditing'],
-				},
-			}))
-			.withJohnDoe()
-			.withPermission('can-audit')
-			.withPermission('can-audit-log')
-			.build(),
-	});
-
-	await handleMenuClick();
-	await waitFor(() => {
-		expect(screen.getByText('Messages')).toBeInTheDocument();
-	});
-
-	expect(await screen.findByRole('menuitem', { name: 'Messages' })).toBeInTheDocument();
-	expect(await screen.findByRole('menuitem', { name: 'Logs' })).toBeInTheDocument();
+	expect(screen.queryByRole('menuitem', { name: 'Logs' })).not.toBeInTheDocument();
 });

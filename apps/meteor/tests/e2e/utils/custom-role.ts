@@ -1,8 +1,8 @@
-import type { Endpoints } from '@rocket.chat/rest-typings';
+import type { IRole } from '@rocket.chat/core-typings';
 
 import type { BaseTest } from './test';
 
-export async function createCustomRole(api: BaseTest['api'], data: Parameters<Endpoints['/v1/roles.create']['POST']>[0]) {
+export async function createCustomRole(api: BaseTest['api'], data: Pick<IRole, 'name' | 'mandatory2fa'>) {
 	return api.post('/roles.create', data);
 }
 

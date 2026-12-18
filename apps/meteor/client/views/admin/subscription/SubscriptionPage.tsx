@@ -14,7 +14,6 @@ import { t } from 'i18next';
 import { memo, useCallback, useEffect } from 'react';
 import tinykeys from 'tinykeys';
 
-import { SubscriptionCalloutLimits } from './SubscriptionCalloutLimits';
 import SubscriptionPageSkeleton from './SubscriptionPageSkeleton';
 import UpgradeButton from './components/UpgradeButton';
 import UpgradeToGetMore from './components/UpgradeToGetMore';
@@ -129,7 +128,6 @@ const SubscriptionPage = () => {
 							{t('Sync_license_update_Callout')}
 						</Callout>
 					)}
-					<SubscriptionCalloutLimits />
 					{isLicenseLoading && <SubscriptionPageSkeleton />}
 					{!isLicenseLoading && (
 						<>

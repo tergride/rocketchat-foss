@@ -1,32 +1,14 @@
-import type { IAbacAttributeDefinition, IRoom } from '@rocket.chat/core-typings';
-import { Box, Modal, Icon, Callout, ModalHeader, ModalTitle, ModalClose } from '@rocket.chat/fuselage';
+import type { IRoom } from '@rocket.chat/core-typings';
+import { Box, Modal, Icon, ModalHeader, ModalTitle, ModalClose } from '@rocket.chat/fuselage';
 import { TextInput, Field, ToggleSwitch, FieldGroup, FieldLabel, FieldRow, FieldError, FieldHint } from '@rocket.chat/fuselage-forms';
-import { useHasLicenseModule } from '@rocket.chat/ui-client';
-import type { TranslationKey } from '@rocket.chat/ui-contexts';
-import {
-	useSetting,
-	useTranslation,
-	useEndpoint,
-	useToastMessageDispatch,
-	usePermissionWithScopedRoles,
-	usePermission,
-} from '@rocket.chat/ui-contexts';
-import type { ComponentProps } from 'react';
+import { useSetting, useTranslation, useEndpoint, useToastMessageDispatch, usePermissionWithScopedRoles } from '@rocket.chat/ui-contexts';
 import { useId, useEffect, useMemo } from 'react';
 import { useForm, Controller, FormProvider } from 'react-hook-form';
 
+import CreateRoomModalContent from './CreateRoomModalContent';
 import { useEncryptedRoomDescription } from './useEncryptedRoomDescription';
-import type { AbacRoomCreation } from '../../../components/ABAC/AbacRoomCreation';
-import {
-	AbacManagedField,
-	CreateRoomSteps,
-	getInitialAbacAttributes,
-	isAbacCreationBlocked,
-	useAbacCreationFlow,
-} from '../../../components/ABAC/AbacRoomCreation';
 import UserAutoCompleteMultiple from '../../../components/UserAutoCompleteMultiple';
 import { useCreateChannelTypePermission } from '../../../hooks/useCreateChannelTypePermission';
-import { useIsFederationEnabled } from '../../../hooks/useIsFederationEnabled';
 import { useGoToRoom } from '../../../views/room/hooks/useGoToRoom';
 
 export type CreateChannelModalProps = {
@@ -35,7 +17,6 @@ export type CreateChannelModalProps = {
 	onClose: () => void;
 	reload?: () => void;
 	onSuccess?: (rid: string) => void | Promise<void>;
-	abac?: AbacRoomCreation;
 };
 
 type CreateChannelModalPayload = {
@@ -46,39 +27,11 @@ type CreateChannelModalPayload = {
 	readOnly: boolean;
 	encrypted: boolean;
 	broadcast: boolean;
-	federated: boolean;
-	xmppFederated: boolean;
-	isAbacManaged: boolean;
-	attributes: IAbacAttributeDefinition[];
-};
-
-const getFederationHintKey = (federationModule: boolean, featureToggle: boolean, federationAccessPermission: boolean): TranslationKey => {
-	if (!federationModule) {
-		return 'error-this-is-a-premium-feature';
-	}
-
-	if (!featureToggle) {
-		return 'Federation_Matrix_Federated_Description_disabled';
-	}
-
-	if (!federationAccessPermission) {
-		return 'error-not-authorized-federation';
-	}
-
-	return 'Federation_Matrix_Federated_Description';
-};
-
-const getNameIcon = (isAbacManaged: boolean, isPrivate: boolean): ComponentProps<typeof Icon>['name'] => {
-	if (isAbacManaged) {
-		return 'hash-shield';
-	}
-
-	return isPrivate ? 'hashtag-lock' : 'hashtag';
 };
 
 const hasExternalMembers = (members: string[]): boolean => members.some((member) => member.startsWith('@'));
 
-const CreateChannelModal = ({ teamId = '', mainRoom, onClose, reload, onSuccess, abac }: CreateChannelModalProps) => {
+const CreateChannelModal = ({ teamId = '', mainRoom, onClose, reload, onSuccess }: CreateChannelModalProps) => {
 	const t = useTranslation();
 	const canSetReadOnly = usePermissionWithScopedRoles('set-readonly', ['owner']);
 	const e2eEnabled = useSetting('E2E_Enable');
@@ -91,15 +44,6 @@ const CreateChannelModal = ({ teamId = '', mainRoom, onClose, reload, onSuccess,
 
 	const channelNameRegex = useMemo(() => new RegExp(`^${namesValidation}$`), [namesValidation]);
 
-	const federationEnabled = useIsFederationEnabled();
-	const { data: federationModule = false } = useHasLicenseModule('federation');
-	const federationAccessPermission = usePermission('access-federation');
-	const canUseFederation = federationModule && federationEnabled && federationAccessPermission;
-	const federationFieldHint = getFederationHintKey(federationModule, federationEnabled, federationAccessPermission);
-
-	const xmppServerEnabled = useSetting('XMPP_Server_Enabled', false);
-	const canUseXmpp = federationModule && xmppServerEnabled && federationAccessPermission;
-
 	const channelNameExists = useEndpoint('GET', '/v1/rooms.nameExists');
 	const createChannel = useEndpoint('POST', '/v1/channels.create');
 	const createPrivateChannel = useEndpoint('POST', '/v1/groups.create');
@@ -107,7 +51,6 @@ const CreateChannelModal = ({ teamId = '', mainRoom, onClose, reload, onSuccess,
 	const dispatchToastMessage = useToastMessageDispatch();
 
 	const canOnlyCreateOneType = useCreateChannelTypePermission(mainRoom?._id);
-	const canCreatePrivate = canOnlyCreateOneType !== 'c';
 
 	const methods = useForm<CreateChannelModalPayload>({
 		defaultValues: {
@@ -118,10 +61,6 @@ const CreateChannelModal = ({ teamId = '', mainRoom, onClose, reload, onSuccess,
 			readOnly: false,
 			encrypted: Boolean(e2eEnforcedForPrivate || e2eEnabledForPrivateByDefault),
 			broadcast: false,
-			federated: false,
-			xmppFederated: false,
-			isAbacManaged: Boolean(abac?.enforced),
-			attributes: getInitialAbacAttributes(abac),
 		},
 	});
 
@@ -133,47 +72,13 @@ const CreateChannelModal = ({ teamId = '', mainRoom, onClose, reload, onSuccess,
 		watch,
 	} = methods;
 
-	const { isPrivate, broadcast, readOnly, federated, xmppFederated, encrypted, isAbacManaged, members, attributes } = watch();
-
-	const creationBlocked = isAbacCreationBlocked(abac, canCreatePrivate, federated || xmppFederated);
-	const abacFlow = useAbacCreationFlow({ abac, isAbacManaged, members, attributes });
+	const { isPrivate, broadcast, readOnly, encrypted } = watch();
 
 	useEffect(() => {
-		if (isAbacManaged) {
-			setValue('isPrivate', true);
-		} else if (canOnlyCreateOneType) {
+		if (canOnlyCreateOneType) {
 			setValue('isPrivate', canOnlyCreateOneType === 'p');
 		}
-	}, [isAbacManaged, canOnlyCreateOneType, setValue]);
-
-	useEffect(() => {
-		if (federated || xmppFederated) {
-			setValue('isAbacManaged', false);
-		} else if (abac?.enforced) {
-			setValue('isAbacManaged', true);
-		}
-	}, [federated, xmppFederated, abac?.enforced, setValue]);
-
-	useEffect(() => {
-		if (federated || xmppFederated) {
-			setValue('encrypted', false);
-			setValue('broadcast', false);
-			setValue('readOnly', false);
-		}
-	}, [federated, xmppFederated, setValue]);
-
-	// Matrix and XMPP federation are mutually exclusive on a single room
-	useEffect(() => {
-		if (federated) {
-			setValue('xmppFederated', false);
-		}
-	}, [federated, setValue]);
-
-	useEffect(() => {
-		if (xmppFederated) {
-			setValue('federated', false);
-		}
-	}, [xmppFederated, setValue]);
+	}, [canOnlyCreateOneType, setValue]);
 
 	useEffect(() => {
 		if (!isPrivate) {
@@ -182,10 +87,10 @@ const CreateChannelModal = ({ teamId = '', mainRoom, onClose, reload, onSuccess,
 	}, [isPrivate, setValue]);
 
 	useEffect(() => {
-		if (isPrivate && e2eEnforcedForPrivate && !federated && !xmppFederated) {
+		if (isPrivate && e2eEnforcedForPrivate) {
 			setValue('encrypted', true);
 		}
-	}, [isPrivate, e2eEnforcedForPrivate, federated, xmppFederated, setValue]);
+	}, [isPrivate, e2eEnforcedForPrivate, setValue]);
 
 	useEffect(() => {
 		setValue('readOnly', broadcast);
@@ -208,16 +113,7 @@ const CreateChannelModal = ({ teamId = '', mainRoom, onClose, reload, onSuccess,
 
 	const goToRoom = useGoToRoom();
 
-	const handleCreateChannel = async ({
-		name,
-		members,
-		readOnly,
-		topic,
-		broadcast,
-		encrypted,
-		federated,
-		xmppFederated,
-	}: CreateChannelModalPayload) => {
+	const handleCreateChannel = async ({ name, members, readOnly, topic, broadcast, encrypted }: CreateChannelModalPayload) => {
 		let roomData;
 		const params = {
 			name,
@@ -227,8 +123,6 @@ const CreateChannelModal = ({ teamId = '', mainRoom, onClose, reload, onSuccess,
 				topic,
 				broadcast,
 				encrypted,
-				...(federated && { federated }),
-				...(xmppFederated && { xmppFederated }),
 				...(teamId && { teamId }),
 			},
 		};
@@ -236,7 +130,7 @@ const CreateChannelModal = ({ teamId = '', mainRoom, onClose, reload, onSuccess,
 		let rid: string;
 		try {
 			if (isPrivate) {
-				roomData = await createPrivateChannel({ ...params, ...(abacFlow.isManaged && { abacAttributes: abacFlow.attributeMap }) });
+				roomData = await createPrivateChannel(params);
 				rid = roomData.group._id;
 				if (!teamId) goToRoom(roomData.group._id);
 			} else {
@@ -246,9 +140,6 @@ const CreateChannelModal = ({ teamId = '', mainRoom, onClose, reload, onSuccess,
 			}
 
 			dispatchToastMessage({ type: 'success', message: t('Room_has_been_created') });
-			if ('skippedMembers' in roomData && roomData.skippedMembers?.length) {
-				dispatchToastMessage({ type: 'info', message: t('ABAC_Members_Not_Added', { count: roomData.skippedMembers.length }) });
-			}
 			void onSuccess?.(rid);
 			reload?.();
 			onClose();
@@ -257,12 +148,7 @@ const CreateChannelModal = ({ teamId = '', mainRoom, onClose, reload, onSuccess,
 		}
 	};
 
-	const handleStepSubmit = handleSubmit((data) => abacFlow.submitStep(() => handleCreateChannel(data)));
-
-	const e2eDisabled = useMemo<boolean>(
-		() => !isPrivate || Boolean(!e2eEnabled) || federated || xmppFederated || (e2eEnforcedForPrivate && isPrivate),
-		[e2eEnabled, federated, xmppFederated, isPrivate, e2eEnforcedForPrivate],
-	);
+	const e2eDisabled = !isPrivate || !e2eEnabled || e2eEnforcedForPrivate;
 
 	const createChannelFormId = useId();
 
@@ -288,9 +174,7 @@ const CreateChannelModal = ({ teamId = '', mainRoom, onClose, reload, onSuccess,
 					<Controller
 						control={control}
 						name='readOnly'
-						render={({ field: { value, ...field } }) => (
-							<ToggleSwitch {...field} checked={value} disabled={!canSetReadOnly || broadcast || federated || xmppFederated} />
-						)}
+						render={({ field: { value, ...field } }) => <ToggleSwitch {...field} checked={value} disabled={!canSetReadOnly || broadcast} />}
 					/>
 				</FieldRow>
 				<FieldHint>{readOnly ? t('Read_only_field_hint_enabled', { roomType: 'channel' }) : t('Anyone_can_send_new_messages')}</FieldHint>
@@ -301,7 +185,7 @@ const CreateChannelModal = ({ teamId = '', mainRoom, onClose, reload, onSuccess,
 					<Controller
 						control={control}
 						name='broadcast'
-						render={({ field: { value, ...field } }) => <ToggleSwitch {...field} checked={value} disabled={federated || xmppFederated} />}
+						render={({ field: { value, ...field } }) => <ToggleSwitch {...field} checked={value} />}
 					/>
 				</FieldRow>
 				{broadcast && <FieldHint>{t('Broadcast_hint_enabled', { roomType: 'channel' })}</FieldHint>}
@@ -311,25 +195,17 @@ const CreateChannelModal = ({ teamId = '', mainRoom, onClose, reload, onSuccess,
 
 	return (
 		<FormProvider {...methods}>
-			<Modal aria-labelledby={`${createChannelFormId}-title`} onSubmit={handleStepSubmit} formId={createChannelFormId}>
+			<Modal aria-labelledby={`${createChannelFormId}-title`} onSubmit={handleSubmit(handleCreateChannel)} formId={createChannelFormId}>
 				<ModalHeader>
 					<ModalTitle id={`${createChannelFormId}-title`}>{t('Create_channel')}</ModalTitle>
 					<ModalClose tabIndex={-1} title={t('Close')} onClick={onClose} />
 				</ModalHeader>
-				<CreateRoomSteps
-					abac={abac}
-					flow={abacFlow}
+				<CreateRoomModalContent
 					security={securityFields}
 					onCancel={onClose}
-					submitDisabled={creationBlocked}
 					isSubmitting={isSubmitting}
 					details={
 						<Box display='flex' flexDirection='column' gap={16} marginBlockEnd={24}>
-							{creationBlocked && (
-								<Callout type='danger'>
-									{t(canUseFederation || canUseXmpp ? 'ABAC_Room_Creation_Federated_Only' : 'ABAC_Room_Creation_Not_Allowed')}
-								</Callout>
-							)}
 							<FieldGroup>
 								<Field>
 									<FieldLabel required>{t('Name')}</FieldLabel>
@@ -345,7 +221,7 @@ const CreateChannelModal = ({ teamId = '', mainRoom, onClose, reload, onSuccess,
 												<TextInput
 													{...field}
 													error={errors.name?.message}
-													endAddon={<Icon name={getNameIcon(abacFlow.isManaged, isPrivate)} size='x20' />}
+													endAddon={<Icon name={isPrivate ? 'hashtag-lock' : 'hashtag'} size='x20' />}
 													aria-required='true'
 												/>
 											)}
@@ -368,15 +244,12 @@ const CreateChannelModal = ({ teamId = '', mainRoom, onClose, reload, onSuccess,
 										name='members'
 										rules={{
 											validate: (members) =>
-												!federated && hasExternalMembers(members) ? t('You_cannot_add_external_users_to_non_federated_room') : true,
+												hasExternalMembers(members) ? t('You_cannot_add_external_users_to_non_federated_room') : true,
 										}}
-										render={({ field }) => (
-											<UserAutoCompleteMultiple {...field} federated={federated} xmpp={xmppFederated} placeholder={t('Add_people')} />
-										)}
+										render={({ field }) => <UserAutoCompleteMultiple {...field} placeholder={t('Add_people')} />}
 									/>
 									{errors.members && <FieldError>{errors.members.message}</FieldError>}
 								</Field>
-								{abac && <AbacManagedField abac={abac} canCreatePrivate={canCreatePrivate} federated={federated || xmppFederated} />}
 								<Field>
 									<FieldRow>
 										<FieldLabel>{t('Private')}</FieldLabel>
@@ -386,8 +259,8 @@ const CreateChannelModal = ({ teamId = '', mainRoom, onClose, reload, onSuccess,
 											render={({ field: { value, ...field } }) => (
 												<ToggleSwitch
 													{...field}
-													checked={isAbacManaged || (canOnlyCreateOneType ? canOnlyCreateOneType === 'p' : value)}
-													disabled={isAbacManaged || !!canOnlyCreateOneType}
+													checked={canOnlyCreateOneType ? canOnlyCreateOneType === 'p' : value}
+													disabled={!!canOnlyCreateOneType}
 												/>
 											)}
 										/>

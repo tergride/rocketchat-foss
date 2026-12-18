@@ -27,7 +27,7 @@ import {
 	useHasLicenseModule,
 	useFormSubmitWithDirtyCheck,
 } from '@rocket.chat/ui-client';
-import { useToastMessageDispatch, useEndpoint, useRouter, usePermission } from '@rocket.chat/ui-contexts';
+import { useToastMessageDispatch, useEndpoint, useRouter } from '@rocket.chat/ui-contexts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
@@ -41,7 +41,6 @@ import { EeTextInput, EeTextAreaInput, EeNumberInput, DepartmentBusinessHours } 
 import { formatAgentListPayload } from './utils/formatAgentListPayload';
 import { formatEditDepartmentPayload } from './utils/formatEditDepartmentPayload';
 import { getFormInitialValues } from './utils/getFormInititalValues';
-import AutoCompleteUnit from '../additionalForms/AutoCompleteUnit';
 import AutoCompleteDepartment from '../components/AutoCompleteDepartment';
 import AutoCompleteDepartmentMultiple from '../components/AutoCompleteDepartmentMultiple';
 
@@ -66,7 +65,6 @@ function EditDepartment({ data, id, title, allowedToForwardData }: EditDepartmen
 	const { department, agents = [] } = data || {};
 
 	const { data: hasLicense = false } = useHasLicenseModule('livechat-enterprise');
-	const canManageUnits = usePermission('manage-livechat-units');
 
 	const initialValues = getFormInitialValues({ department, agents, allowedToForwardData });
 
@@ -78,7 +76,6 @@ function EditDepartment({ data, id, title, allowedToForwardData }: EditDepartmen
 	} = useForm<EditDepartmentFormData>({ defaultValues: initialValues });
 
 	const [fallbackFilter, setFallbackFilter] = useState<string>('');
-	const [isUnitRequired, setUnitRequired] = useState(false);
 
 	const debouncedFallbackFilter = useDebouncedValue(fallbackFilter, 500);
 
@@ -138,7 +135,6 @@ function EditDepartment({ data, id, title, allowedToForwardData }: EditDepartmen
 	const requestTagBeforeClosingChatField = useId();
 	const chatClosingTagsField = useId();
 	const allowReceiveForwardOffline = useId();
-	const unitFieldId = useId();
 	const agentsLabelId = useId();
 	const departmentsAllowedToForwardFieldId = useId();
 
@@ -337,38 +333,6 @@ function EditDepartment({ data, id, title, allowedToForwardData }: EditDepartmen
 												/>
 											)}
 										/>
-									</Field>
-									<Field>
-										<FieldLabel htmlFor={unitFieldId} required={isUnitRequired}>
-											{t('Unit')}
-										</FieldLabel>
-										<FieldRow>
-											<Controller
-												name='unit'
-												control={control}
-												rules={{ required: isUnitRequired ? t('Required_field', { field: t('Unit') }) : false }}
-												render={({ field: { value, onChange } }) => (
-													<AutoCompleteUnit
-														disabled={!!initialValues.unit}
-														haveNone
-														id={unitFieldId}
-														error={errors.unit?.message}
-														aria-describedby={`${unitFieldId}-error`}
-														value={value}
-														onChange={onChange}
-														onLoadItems={(list) => {
-															// NOTE: list.itemCount > 1 to account for the "None" option
-															setUnitRequired(!canManageUnits && list.length > 1);
-														}}
-													/>
-												)}
-											/>
-										</FieldRow>
-										{errors.unit && (
-											<FieldError role='alert' id={`${unitFieldId}-error`}>
-												{errors.unit?.message}
-											</FieldError>
-										)}
 									</Field>
 								</>
 							)}
