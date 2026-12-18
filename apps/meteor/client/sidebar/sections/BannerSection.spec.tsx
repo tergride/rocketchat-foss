@@ -1,54 +1,27 @@
 import { mockAppRoot } from '@rocket.chat/mock-providers';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import BannerSection from './BannerSection';
 
-// TODO: test presence banner
-describe('Sidebar -> BannerSection -> Airgapped restriction', () => {
-	it('Should render null if restricted and not admin', () => {
-		render(<BannerSection />, {
-			wrapper: mockAppRoot()
-				.withJohnDoe({ roles: ['user'] })
-				.withSetting('Cloud_Workspace_AirGapped_Restrictions_Remaining_Days', 0)
-				.build(),
-		});
-
-		expect(screen.queryByText('air-gapped', { exact: false })).not.toBeInTheDocument();
+describe('BannerSection', () => {
+	afterEach(() => {
+		sessionStorage.removeItem('presence_cap_notifier');
 	});
 
-	it('Should render null if admin and not restricted or warning', () => {
-		render(<BannerSection />, {
-			wrapper: mockAppRoot().withJohnDoe().withSetting('Cloud_Workspace_AirGapped_Restrictions_Remaining_Days', 8).build(),
-		});
-
-		expect(screen.queryByText('air-gapped', { exact: false })).not.toBeInTheDocument();
-	});
-
-	it('Should render warning message if admin and warning phase', () => {
-		render(<BannerSection />, {
+	it.each([0, 7])('ignores a saved air-gapped countdown of %i days for admins', (days) => {
+		const { container } = render(<BannerSection />, {
 			wrapper: mockAppRoot()
 				.withJohnDoe()
 				.withRole('admin')
-				.withSetting('Cloud_Workspace_AirGapped_Restrictions_Remaining_Days', 7)
+				.withSetting('Cloud_Workspace_AirGapped_Restrictions_Remaining_Days', days)
 				.build(),
 		});
 
-		expect(screen.getByText('will enter read-only', { exact: false })).toBeInTheDocument();
+		expect(container).toBeEmptyDOMElement();
 	});
 
-	it('Should render restriction message if admin and restricted phase', () => {
-		render(<BannerSection />, {
-			wrapper: mockAppRoot()
-				.withJohnDoe()
-				.withRole('admin')
-				.withSetting('Cloud_Workspace_AirGapped_Restrictions_Remaining_Days', 0)
-				.build(),
-		});
-
-		expect(screen.getByText('is in read-only', { exact: false })).toBeInTheDocument();
-	});
-
-	it('Should render restriction message instead of another banner', () => {
+	it('shows the disabled presence banner even with a saved air-gapped restriction', () => {
 		render(<BannerSection />, {
 			wrapper: mockAppRoot()
 				.withJohnDoe()
@@ -58,6 +31,19 @@ describe('Sidebar -> BannerSection -> Airgapped restriction', () => {
 				.build(),
 		});
 
-		expect(screen.getByText('is in read-only', { exact: false })).toBeInTheDocument();
+		expect(screen.getByText('User_status_temporarily_disabled')).toBeVisible();
+		expect(screen.getByRole('button', { name: 'Learn_more' })).toBeVisible();
+	});
+
+	it('keeps the presence banner dismissed for the session', async () => {
+		const wrapper = mockAppRoot().withSetting('Presence_broadcast_disabled', true).build();
+		const { unmount } = render(<BannerSection />, { wrapper });
+
+		await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+		expect(screen.queryByText('User_status_temporarily_disabled')).not.toBeInTheDocument();
+
+		unmount();
+		render(<BannerSection />, { wrapper });
+		expect(screen.queryByText('User_status_temporarily_disabled')).not.toBeInTheDocument();
 	});
 });

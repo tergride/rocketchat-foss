@@ -1,11 +1,9 @@
-import type { LicenseModule } from '@rocket.chat/core-typings';
 import { mockAppRoot } from '@rocket.chat/mock-providers';
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 
 import ComposerFederation from './ComposerFederation';
 import FakeRoomProvider from '../../../../../tests/mocks/client/FakeRoomProvider';
-import { createFakeLicenseInfo } from '../../../../../tests/mocks/data';
 import type { ComposerActions } from '../hooks/useComposerActions';
 
 jest.mock('../ComposerMessage', () => ({
@@ -13,7 +11,7 @@ jest.mock('../ComposerMessage', () => ({
 	default: ({ children }: { children: ReactNode }) => <div data-testid='composer-message'>{children}</div>,
 }));
 
-const appRoot = ({ enabled = true, activeModules = ['federation'] }: { enabled?: boolean; activeModules?: LicenseModule[] } = {}) =>
+const appRoot = (enabled = true) =>
 	mockAppRoot()
 		.withJohnDoe()
 		.withTranslations('en', 'core', {
@@ -22,10 +20,7 @@ const appRoot = ({ enabled = true, activeModules = ['federation'] }: { enabled?:
 			Federation_Matrix_Federated_Description_invalid_version:
 				'This room was created by an old Federation version and its blocked indeterminately. <1>Click here</1> for more information about Matrix Federation support',
 		})
-		.withSetting('Federation_Service_Enabled', enabled ?? true)
-		.withEndpoint('GET', '/v1/licenses.info', () => ({
-			license: createFakeLicenseInfo({ activeModules }),
-		}))
+		.withSetting('Federation_Service_Enabled', enabled)
 		.wrap((children) => <FakeRoomProvider>{children}</FakeRoomProvider>)
 		.build();
 
@@ -48,7 +43,7 @@ describe('ComposerFederation', () => {
 
 	it('should display disabled composer if federation is disabled', () => {
 		render(<ComposerFederation actions={actions} />, {
-			wrapper: appRoot({ enabled: false }),
+			wrapper: appRoot(false),
 		});
 
 		expect(screen.getByText('Federation is currently disabled on this workspace')).toBeInTheDocument();
@@ -56,16 +51,10 @@ describe('ComposerFederation', () => {
 
 	it('should display disabled composer with premium message if federation addon is missing', () => {
 		render(<ComposerFederation actions={actions} />, {
-			wrapper: appRoot({ activeModules: [] }),
+			wrapper: appRoot(),
 		});
 
 		expect(screen.getByText('Join federated rooms is a Premium feature')).toBeInTheDocument();
-	});
-
-	it('should display normal composer if federation is enabled and valid', async () => {
-		render(<ComposerFederation actions={actions} />, { wrapper: appRoot() });
-
-		const composer = await screen.findByTestId('composer-message');
-		expect(composer).toBeInTheDocument();
+		expect(screen.queryByTestId('composer-message')).not.toBeInTheDocument();
 	});
 });
