@@ -7,17 +7,18 @@ export const createTroubleshootSettings = () =>
 			i18nDescription: 'Troubleshoot_Disable_Notifications_Alert',
 		});
 
-		// this settings will let clients know in case presence has been disabled
 		await this.add('Presence_broadcast_disabled', false, {
 			type: 'boolean',
 			public: true,
 			readonly: true,
+			blocked: true,
+			i18nDescription: 'Presence_broadcast_status_description',
 		});
 
 		await this.add('Troubleshoot_Disable_Presence_Broadcast', false, {
 			type: 'boolean',
 			i18nDescription: 'Troubleshoot_Disable_Presence_Broadcast_Alert',
-			enableQuery: { _id: 'Presence_broadcast_disabled', value: false },
+			blocked: process.env.OVERWRITE_SETTING_Troubleshoot_Disable_Presence_Broadcast?.toLowerCase() === 'true',
 		});
 
 		await this.add('Troubleshoot_Disable_Instance_Broadcast', false, {

@@ -19,6 +19,7 @@ import { imgURL, tiffURL } from '../../data/interactions';
 import { createAgent, makeAgentAvailable } from '../../data/livechat/rooms';
 import { removeAgent, getAgent } from '../../data/livechat/users';
 import { updatePermission, updateSetting, restorePermissionToRoles, getSettingValueById } from '../../data/permissions.helper';
+import { connectPresence } from '../../data/presence.helper';
 import { retry } from '../../data/retry';
 import type { ActionRoomParams } from '../../data/rooms.helper';
 import { actionRoom, createRoom, deleteRoom } from '../../data/rooms.helper';
@@ -6483,18 +6484,18 @@ describe('[Users]', () => {
 				});
 		});
 
-		it('should not return statusExpiresAt when expiresAt is not set', async () => {
+		it('clears the expiration when replacing a temporary status and reconnects as online', async (t) => {
 			await request
 				.post(api('users.setStatus'))
 				.set(credentials)
-				.send({
-					status: 'online',
-				})
+				.send({ status: 'busy', expiresAt: new Date(Date.now() + 3600_000).toISOString() })
 				.expect(200);
+			await request.post(api('users.setStatus')).set(credentials).send({ status: 'online' }).expect(200);
 
 			const status = await getUserStatus(credentials['X-User-Id']);
-			expect(status.status).to.be.equal('online');
+			expect(status.status).to.equal('offline');
 			expect(status).to.not.have.property('statusExpiresAt');
+			await connectPresence(t, credentials);
 		});
 
 		it('should update only the status message when no status is provided', async () => {

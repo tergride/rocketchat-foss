@@ -8,7 +8,6 @@ import {
 	Page,
 	PageHeader,
 	PageContent,
-	useIsEnterprise,
 } from '@rocket.chat/ui-client';
 import { useRouteParameter, useRouter } from '@rocket.chat/ui-contexts';
 import type { ReactElement } from 'react';
@@ -38,7 +37,6 @@ const StatusAndPresencePage = ({ tab, canManageCustomStatus, canManageUserPresen
 	const router = useRouter();
 	const context = useRouteParameter('context');
 	const id = useRouteParameter('id');
-	const { data: license } = useIsEnterprise();
 
 	const navigate = useStableCallback((params: { tab: StatusAndPresenceTab; context?: string; id?: string }) =>
 		router.navigate({ name: 'user-status', params }),
@@ -72,11 +70,16 @@ const StatusAndPresencePage = ({ tab, canManageCustomStatus, canManageUserPresen
 		/>
 	);
 
-	const headerButtons = canManageCustomStatus ? <Button onClick={handlePresenceServiceClick}>{t('Presence_service')}</Button> : undefined;
+	const headerButtons = canManageCustomStatus ? (
+		<>
+			<CustomUserActiveConnections compact />
+			<Button onClick={handlePresenceServiceClick}>{t('Presence_service')}</Button>
+		</>
+	) : undefined;
 
 	const contextualBar: { title: string; content: ReactElement } | undefined =
 		(canManageCustomStatus &&
-			context === 'presence-service' && { title: t('Presence_service_cap'), content: <CustomUserStatusService /> }) ||
+			context === 'presence-service' && { title: t('Presence_service'), content: <CustomUserStatusService /> }) ||
 		(canManageCustomStatus &&
 			tab === 'custom-status' &&
 			(context === 'new' || context === 'edit') && {
@@ -99,7 +102,6 @@ const StatusAndPresencePage = ({ tab, canManageCustomStatus, canManageUserPresen
 				) : (
 					<>
 						<PageHeader title={t('Status_and_presence')}>
-							{canManageCustomStatus && license?.isEnterprise === false && <CustomUserActiveConnections />}
 							<ButtonGroup>{headerButtons}</ButtonGroup>
 						</PageHeader>
 						{tabs}

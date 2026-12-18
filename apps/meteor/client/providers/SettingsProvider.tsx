@@ -42,11 +42,13 @@ const SettingsProvider = ({ children }: SettingsProviderProps) => {
 	const querySetting = useMemo(
 		() =>
 			(_id: ISetting['_id']): [subscribe: (onStoreChange: () => void) => () => void, getSnapshot: () => ISetting | undefined] => {
-				let snapshot = cachedCollection.store.getState().get(_id);
+				// Managers of selected settings may only receive the editable switch in their private cache.
+				const store = _id === 'Presence_broadcast_disabled' ? PublicSettingsCachedStore.store : cachedCollection.store;
+				let snapshot = store.getState().get(_id);
 
 				const subscribe = (onStoreChange: () => void) =>
-					cachedCollection.store.subscribe(() => {
-						const newSnapshot = cachedCollection.store.getState().get(_id);
+					store.subscribe(() => {
+						const newSnapshot = store.getState().get(_id);
 						if (newSnapshot === snapshot) return;
 						snapshot = newSnapshot;
 						onStoreChange();

@@ -4,6 +4,7 @@ import { Users } from '@rocket.chat/models';
 import { trackPresence } from '@rocket.chat/ddp-server';
 import { lifecycle } from '../lib/realtime/sessions';
 import { SystemLogger } from '../lib/logger/system';
+import { watchPresenceBroadcast } from '../startup/presenceTroubleshoot';
 
 // Single-process presence service. Live sockets are ephemeral and are never copied between servers.
 export class Presence extends ServiceClassInternal implements IPresence {
@@ -11,7 +12,8 @@ export class Presence extends ServiceClassInternal implements IPresence {
   private sockets = new Map<string, Map<string, UserStatus>>();
   private pending = new Map<string, Promise<boolean>>();
   private timers = new Map<string, NodeJS.Timeout>();
-  private broadcastEnabled = true;
+  private broadcastEnabled = false;
+  private stopWatchingBroadcast?: () => void;
   private peak = 0;
 
   async initialize() {
@@ -27,6 +29,7 @@ export class Presence extends ServiceClassInternal implements IPresence {
       if (user.statusExpiresAt.getTime() <= Date.now()) await this.refresh(user._id);
       else this.schedule(user._id, user.statusExpiresAt);
     }
+    this.stopWatchingBroadcast = await watchPresenceBroadcast(this);
     trackPresence(lifecycle, 'local');
   }
 
@@ -121,6 +124,7 @@ export class Presence extends ServiceClassInternal implements IPresence {
   }
 
   override async stopped() {
+    this.stopWatchingBroadcast?.();
     for (const timer of this.timers.values()) clearTimeout(timer);
     this.timers.clear();
   }

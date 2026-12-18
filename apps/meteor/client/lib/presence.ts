@@ -30,6 +30,7 @@ const isUid = (eventType: keyof Events): eventType is UserPresence['_id'] =>
 	Boolean(eventType) && typeof eventType === 'string' && !['reset', 'remove'].includes(eventType);
 
 const uids = new Set<UserPresence['_id']>();
+let generation = 0;
 
 const update: EventHandlerOf<ExternalEvents, string> = (update) => {
 	if (update?._id) {
@@ -51,7 +52,7 @@ const getPresence = ((): ((uid: UserPresence['_id']) => void) => {
 	const deletedUids = new Set<UserPresence['_id']>();
 
 	const fetch = (delay = 500): void => {
-		timer && clearTimeout(timer);
+		clearTimeout(timer);
 		timer = setTimeout(async () => {
 			const currentUids = new Set(uids);
 			uids.clear();
@@ -70,12 +71,17 @@ const getPresence = ((): ((uid: UserPresence['_id']) => void) => {
 				return;
 			}
 
+			const requestGeneration = generation;
 			try {
 				const params = {
 					ids: [...currentUids],
 				};
 
 				const { users } = await sdk.rest.get('/v1/users.presence', params);
+
+				if (requestGeneration !== generation) {
+					return;
+				}
 
 				const fallbackStatus = status === 'disabled' ? UserStatus.DISABLED : UserStatus.OFFLINE;
 
@@ -92,12 +98,11 @@ const getPresence = ((): ((uid: UserPresence['_id']) => void) => {
 				currentUids.forEach((uid) => {
 					notify({ _id: uid, status: fallbackStatus });
 				});
-
-				currentUids.clear();
 			} catch {
-				fetch(delay + delay);
-			} finally {
-				currentUids.forEach((item) => uids.add(item));
+				if (requestGeneration === generation) {
+					currentUids.forEach((item) => uids.add(item));
+					fetch(delay + delay);
+				}
 			}
 		}, delay);
 	};
@@ -153,6 +158,7 @@ const stop = (uid: UserPresence['_id'], handler: EventHandlerOf<ExternalEvents, 
 };
 
 const reset = (): void => {
+	generation++;
 	store.clear();
 	emitter.emit('reset');
 };
@@ -180,12 +186,14 @@ let status = 'enabled';
 
 const setStatus = (newStatus: 'enabled' | 'disabled'): void => {
 	status = newStatus;
-	reset();
+	resync();
 };
 
 export const Presence = {
 	setStatus,
-	status,
+	get status() {
+		return status;
+	},
 	listen,
 	stop,
 	reset,

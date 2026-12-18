@@ -1,5 +1,5 @@
 import { useStableCallback } from '@rocket.chat/fuselage-hooks';
-import { useRole, useRoute, useSetModal } from '@rocket.chat/ui-contexts';
+import { usePermission, useRoute, useSetModal } from '@rocket.chat/ui-contexts';
 
 import CustomUserStatusDisabledModal from '../CustomUserStatusDisabledModal';
 
@@ -11,10 +11,10 @@ export const useStatusDisabledModal = () => {
 		userStatusRoute.push({ tab: 'custom-status', context: 'presence-service' });
 		closeModal();
 	});
-	const isAdmin = useRole('admin');
+	const canManageStatus = usePermission('manage-user-status');
 
 	const handleSetModal = () => {
-		setModal(<CustomUserStatusDisabledModal isAdmin={isAdmin} onConfirm={handleGoToSettings} onClose={closeModal} />);
+		setModal(<CustomUserStatusDisabledModal canManageStatus={canManageStatus} onConfirm={handleGoToSettings} onClose={closeModal} />);
 	};
 
 	return handleSetModal;

@@ -1,11 +1,11 @@
 import { GenericModal } from '@rocket.chat/ui-client';
 import { useTranslation } from 'react-i18next';
 
-export type CustomUserStatusDisabledModalProps = { isAdmin: boolean; onConfirm: () => void; onClose: () => void };
+export type CustomUserStatusDisabledModalProps = { canManageStatus: boolean; onConfirm: () => void; onClose: () => void };
 
-const CustomUserStatusDisabledModal = ({ isAdmin, onConfirm, onClose }: CustomUserStatusDisabledModalProps) => {
+const CustomUserStatusDisabledModal = ({ canManageStatus, onConfirm, onClose }: CustomUserStatusDisabledModalProps) => {
 	const { t } = useTranslation();
-	return isAdmin ? (
+	return canManageStatus ? (
 		<GenericModal
 			title={t('User_status_disabled_learn_more')}
 			cancelText={t('Close')}
@@ -16,11 +16,11 @@ const CustomUserStatusDisabledModal = ({ isAdmin, onConfirm, onClose }: CustomUs
 			icon={null}
 			variant='warning'
 		>
-			{t('User_status_disabled_learn_more_description')}
+			{t('Presence_broadcast_disabled_message')}
 		</GenericModal>
 	) : (
-		<GenericModal title={t('User_status_disabled_learn_more')} confirmText={t('Close')} onConfirm={onConfirm} onClose={onClose} icon={null}>
-			{t('User_status_disabled_learn_more_description')}
+		<GenericModal title={t('User_status_disabled_learn_more')} confirmText={t('Close')} onConfirm={onClose} onClose={onClose} icon={null}>
+			{t('Presence_broadcast_disabled_message')}
 		</GenericModal>
 	);
 };

@@ -1,7 +1,9 @@
-import { Presence } from '@rocket.chat/core-services';
+import { isClientSafeError, Presence } from '@rocket.chat/core-services';
+import { Settings } from '@rocket.chat/models';
 import { ajv, validateUnauthorizedErrorResponse, validateForbiddenErrorResponse } from '@rocket.chat/rest-typings';
 
 import { API } from '../api';
+import { saveSettingsBulk } from '../../settings/lib/saveSettingsBulk';
 
 API.v1.get(
 	'presence.getConnections',
@@ -39,6 +41,7 @@ API.v1.post(
 		authRequired: true,
 		permissionsRequired: ['manage-user-status'],
 		twoFactorRequired: true,
+		twoFactorOptions: { disableRememberMe: true },
 		response: {
 			200: ajv.compile<{ success: true }>({
 				type: 'object',
@@ -56,7 +59,24 @@ API.v1.post(
 		},
 	},
 	async function action() {
-		await Presence.toggleBroadcast(true);
+		const _id = 'Troubleshoot_Disable_Presence_Broadcast';
+		const setting = await Settings.findOneNotHiddenById(_id);
+		if (!setting || setting.blocked || setting.readonly) {
+			return API.v1.forbidden();
+		}
+
+		try {
+			await saveSettingsBulk(this.userId, [{ _id, value: false }], {
+				username: this.user.username ?? '',
+				ip: this.requestIp ?? '',
+				useragent: this.request.headers.get('user-agent') ?? '',
+			});
+		} catch (error) {
+			if (isClientSafeError(error) && error.error === 'error-action-not-allowed') {
+				return API.v1.forbidden();
+			}
+			throw error;
+		}
 
 		return API.v1.success({});
 	},

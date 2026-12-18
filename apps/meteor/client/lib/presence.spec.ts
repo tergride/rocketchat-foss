@@ -77,6 +77,39 @@ describe('Presence resync', () => {
 		jest.useRealTimers();
 	});
 
+	it('refreshes displayed users when broadcasting is disabled and enabled again', async () => {
+		const handler = jest.fn();
+		respondWith({ user1: UserStatus.ONLINE });
+		presence.listen('user1', handler);
+		await jest.advanceTimersByTimeAsync(500);
+
+		respondWith({});
+		presence.setStatus('disabled');
+		await jest.advanceTimersByTimeAsync(500);
+		expect(handler).toHaveBeenLastCalledWith({ _id: 'user1', status: UserStatus.DISABLED });
+
+		respondWith({ user1: UserStatus.AWAY });
+		presence.setStatus('enabled');
+		await jest.advanceTimersByTimeAsync(500);
+		expect(handler).toHaveBeenLastCalledWith({ _id: 'user1', status: UserStatus.AWAY });
+	});
+
+	it('ignores a delayed response from before broadcast was enabled', async () => {
+		const pending = Promise.withResolvers<{ users: [] }>();
+		mockGet.mockReturnValueOnce(pending.promise);
+		presence.setStatus('disabled');
+		presence.listen('user1', jest.fn());
+		await jest.advanceTimersByTimeAsync(500);
+
+		respondWith({ user1: UserStatus.ONLINE });
+		presence.setStatus('enabled');
+		await jest.advanceTimersByTimeAsync(500);
+		pending.resolve({ users: [] });
+		await jest.advanceTimersByTimeAsync(0);
+
+		expect(presence.store.get('user1')?.status).toBe(UserStatus.ONLINE);
+	});
+
 	it('should subscribe again to every displayed user and show their refetched presence', async () => {
 		respondWith({ user1: UserStatus.ONLINE, user2: UserStatus.ONLINE });
 		presence.listen('user1', jest.fn());

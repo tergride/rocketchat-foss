@@ -3,7 +3,6 @@ import './callbacks';
 import { ensureMessagesTextIndex } from './ensureMessagesTextIndex';
 import './coreApps';
 import { generateFederationKeys } from './generateKeys';
-import './presenceTroubleshoot';
 import './disconnectGracePeriod';
 import '../hooks';
 import '../lib/rooms/roomTypes';

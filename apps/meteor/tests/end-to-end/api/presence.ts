@@ -4,8 +4,9 @@ import { expect } from 'chai';
 import type { Response } from 'supertest';
 
 import { getCredentials, api, request, credentials } from '../../data/api-data';
-import { updatePermission } from '../../data/permissions.helper';
+import { getSettingValueById, updatePermission, updateSetting } from '../../data/permissions.helper';
 import { connectPresence } from '../../data/presence.helper';
+import { retry } from '../../data/retry';
 import { password } from '../../data/user';
 import { createUser, deleteUser, login } from '../../data/users.helper';
 
@@ -68,7 +69,7 @@ describe('[Presence]', () => {
 			const { body: initial } = await connections();
 			await connectPresence(t, unauthorizedUserCredentials);
 			const { body } = await connections();
-			expect(body.success).to.be.true;
+			expect(body.success).to.equal(true);
 			expect(body.current).to.equal(initial.current + 1);
 			expect(body.max).to.equal(Math.max(initial.max, body.current));
 		});
@@ -114,6 +115,59 @@ describe('[Presence]', () => {
 			await updatePermission('manage-user-status', ['admin']);
 		});
 
+		const settingId = 'Troubleshoot_Disable_Presence_Broadcast';
+
+		it('does not let a status manager override the troubleshooting setting without permission', async (t) => {
+			const previous = await getSettingValueById(settingId);
+			t.after(async () => {
+				await updatePermission('manage-user-status', ['admin']);
+				await updateSetting(settingId, previous);
+			});
+
+			await updateSetting(settingId, true);
+			await updatePermission('manage-user-status', ['admin', 'user']);
+			await request.get(api('presence.getConnections')).set(unauthorizedUserCredentials).expect(200);
+			await request.post(api('presence.enableBroadcast')).set(unauthorizedUserCredentials).expect(403);
+			expect(await getSettingValueById(settingId)).to.equal(true);
+		});
+
+		it('keeps the public flag and presence results in sync with both ways of enabling broadcast', async (t) => {
+			const previous = await getSettingValueById(settingId);
+			t.after(async () => {
+				await updateSetting(settingId, previous);
+			});
+			await connectPresence(t, unauthorizedUserCredentials);
+
+			const expectBroadcastDisabled = (disabled: boolean) =>
+				retry(
+					'wait for settings notifications to reach presence clients',
+					async () => {
+						const _id = 'Presence_broadcast_disabled';
+						const { body } = await request.get(api('settings.public')).query({ _id }).expect(200);
+						expect(body.settings).to.have.lengthOf(1);
+						expect(body.settings[0]).to.include({ _id, value: disabled });
+
+						const result = await request.get(api('users.presence')).set(credentials).query({ ids: createdUser._id }).expect(200);
+						expect(result.body.users).to.have.lengthOf(disabled ? 0 : 1);
+						if (!disabled) {
+							expect(result.body.users[0]).to.include({ _id: createdUser._id, status: 'online' });
+						}
+					},
+					{ retries: 20, delayMs: 50 },
+				);
+
+			await updateSetting(settingId, true);
+			await expectBroadcastDisabled(true);
+			await updateSetting(settingId, false);
+			await expectBroadcastDisabled(false);
+			await updateSetting(settingId, true);
+			await expectBroadcastDisabled(true);
+
+			await request.post(api('presence.enableBroadcast')).set(credentials).expect(200);
+			expect(await getSettingValueById(settingId)).to.equal(false);
+			await expectBroadcastDisabled(false);
+		});
+
 		it('should return success', async () => {
 			await request
 				.post(api('presence.enableBroadcast'))
@@ -125,6 +179,4 @@ describe('[Presence]', () => {
 				});
 		});
 	});
-
-	// describe('[/presence.enableBroadcast]', () => {});
 });
