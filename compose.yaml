@@ -1,0 +1,96 @@
+name: rocketchat-foss
+
+x-mongo: &mongo-image "${MONGO_IMAGE:-mongo:8.0.40@sha256:409c6c0c62512e19f2b24460e17d5114ed147d555ef4b782d72c902cb816c81c}"
+
+services:
+  mongo:
+    image: *mongo-image
+    restart: unless-stopped
+    command: ["mongod", "--bind_ip_all", "--replSet", "rs0"]
+    networks: [database]
+    volumes:
+      - mongo-data:/data/db
+      - mongo-config:/data/configdb
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ping: 1}).ok === 1 ? 0 : 1)"]
+      interval: 15s
+      start_period: 45s
+      start_interval: 3s
+      timeout: 10s
+      retries: 8
+
+  mongo-init:
+    image: *mongo-image
+    networks: [database]
+    tmpfs: [/data/db, /data/configdb]
+    depends_on:
+      mongo:
+        condition: service_healthy
+    entrypoint: ["mongosh", "--host", "mongo:27017", "--quiet", "--eval"]
+    command:
+      - |
+        try {
+          const config = rs.conf();
+          if (config._id !== "rs0" || config.members.length !== 1 || config.members[0].host !== "mongo:27017") {
+            throw new Error("This Compose project needs its own single-node replica set");
+          }
+        } catch (error) {
+          if (error.code !== 94 && error.codeName !== "NotYetInitialized") throw error;
+          const result = rs.initiate({_id: "rs0", members: [{_id: 0, host: "mongo:27017"}]});
+          if (result.ok !== 1) throw new Error("Replica set initialization failed");
+        }
+        for (let i = 0; i < 90; i++) {
+          if (db.hello().isWritablePrimary) quit(0);
+          sleep(1000);
+        }
+        throw new Error("MongoDB has no primary");
+
+  chat:
+    image: local/rocketchat-foss:9.1.0-r5
+    pull_policy: never
+    init: true
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+      mongo-init:
+        condition: service_completed_successfully
+    networks: [frontend, database]
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-3000}:3000"
+    environment:
+      ROOT_URL: "${ROOT_URL:-http://127.0.0.1:3000}"
+      OVERWRITE_SETTING_Site_Url: "${ROOT_URL:-http://127.0.0.1:3000}"
+      PORT: "3000"
+      MONGO_URL: mongodb://mongo:27017/rocketchat?replicaSet=rs0
+      ADMIN_USERNAME: admin
+      ADMIN_EMAIL: "${RC_FIRST_ADMIN_EMAIL:-}"
+      ADMIN_PASS: "${RC_FIRST_ADMIN_PASSWORD:-}"
+      OVERWRITE_SETTING_Show_Setup_Wizard: completed
+      OVERWRITE_SETTING_Statistics_reporting: "false"
+      OVERWRITE_SETTING_Accounts_RegistrationForm: Disabled
+      OVERWRITE_SETTING_Accounts_TwoFactorAuthentication_By_Email_Enabled: "false"
+      OVERWRITE_SETTING_Accounts_AllowEmailNotifications: "false"
+      OVERWRITE_SETTING_ABAC_Enabled: "false"
+      OVERWRITE_SETTING_Federation_Service_Enabled: "false"
+      OVERWRITE_SETTING_XMPP_Server_Enabled: "false"
+      OVERWRITE_SETTING_Livechat_enabled: "false"
+    volumes:
+      - uploads:/app/uploads
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/info').then(r=>r.json()).then(i=>process.exit(i.fossBuild && i.workspaceUrl===process.env.ROOT_URL ? 0 : 1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      start_period: 120s
+      start_interval: 5s
+      timeout: 10s
+      retries: 5
+
+networks:
+  database:
+    internal: true
+  frontend: {}
+
+volumes:
+  mongo-data:
+  mongo-config:
+  uploads:
