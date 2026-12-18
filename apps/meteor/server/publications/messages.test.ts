@@ -8,6 +8,7 @@ import proxyquire from 'proxyquire';
 import sinon from 'sinon';
 
 const messagesMock = {
+	find: sinon.stub(),
 	findForUpdates: sinon.stub(),
 	trashFindDeletedAfter: sinon.stub(),
 	trashFind: sinon.stub(),
@@ -43,9 +44,11 @@ describe('extractTimestampFromCursor', () => {
 		expect(timestamp.getTime()).to.equal(parseInt(cursor, 10));
 	});
 
-	it('should handle non-date compliant string', () => {
-		expect(() => extractTimestampFromCursor('not-a-date')).to.throw(Error, 'Invalid Date');
-	});
+	for (const cursor of ['not-a-date', '123junk', '123:', '999999999999999999']) {
+		it(`should reject invalid cursor ${cursor}`, () => {
+			expect(() => extractTimestampFromCursor(cursor)).to.throw(ClientSafeError, 'Invalid Date');
+		});
+	}
 });
 
 describe('mountCursorQuery', () => {
@@ -53,30 +56,30 @@ describe('mountCursorQuery', () => {
 
 	it('should return a query with $gt when next is provided', () => {
 		const result = mountCursorQuery({ next: mockDate.toString() });
-		expect(result.query).to.deep.equal({ $gt: new Date(mockDate) });
+		expect(result.query).to.deep.equal({ _updatedAt: { $gt: new Date(mockDate) } });
 	});
 
 	it('should return a query with $lt when previous is provided', () => {
 		const result = mountCursorQuery({ previous: mockDate.toString() });
-		expect(result.query).to.deep.equal({ $lt: new Date(mockDate) });
+		expect(result.query).to.deep.equal({ _updatedAt: { $lt: new Date(mockDate) } });
 	});
 
 	it('should return a query with $gt and sort when neither next nor previous is provided', () => {
 		const result = mountCursorQuery({ count: 10 });
-		expect(result.query).to.deep.equal({ $gt: new Date(0) });
-		expect(result.options).to.deep.equal({ sort: { _updatedAt: 1 } });
+		expect(result.query).to.deep.equal({ _updatedAt: { $gt: new Date(0) } });
+		expect(result.options).to.deep.equal({ sort: { _updatedAt: 1, _id: 1 } });
 	});
 
 	it('should return a query with $gt and ascending sort when next is provided', () => {
 		const result = mountCursorQuery({ next: mockDate.toString(), count: 10 });
-		expect(result.query).to.deep.equal({ $gt: new Date(mockDate) });
-		expect(result.options).to.deep.equal({ sort: { _updatedAt: 1 }, limit: 10 + 1 });
+		expect(result.query).to.deep.equal({ _updatedAt: { $gt: new Date(mockDate) } });
+		expect(result.options).to.deep.equal({ sort: { _updatedAt: 1, _id: 1 }, limit: 10 + 1 });
 	});
 
 	it('should return a query with $gt and descending sort when previous is provided', () => {
 		const result = mountCursorQuery({ previous: mockDate.toString(), count: 10 });
-		expect(result.query).to.deep.equal({ $lt: new Date(mockDate) });
-		expect(result.options).to.deep.equal({ sort: { _updatedAt: -1 }, limit: 10 + 1 });
+		expect(result.query).to.deep.equal({ _updatedAt: { $lt: new Date(mockDate) } });
+		expect(result.options).to.deep.equal({ sort: { _updatedAt: -1, _id: -1 }, limit: 10 + 1 });
 	});
 });
 
@@ -257,13 +260,15 @@ describe('handleCursorPagination', () => {
 		const rid = 'roomId';
 		const count = 10;
 		const messages = [{ _id: 'msg1', _updatedAt: new Date('2024-01-01T00:00:00Z') }];
-		messagesMock.findForUpdates.returns({ toArray: sinon.stub().resolves(messages) });
+		messagesMock.find.returns({ toArray: sinon.stub().resolves(messages) });
 
 		const result = await handleCursorPagination('UPDATED', rid, count);
 
-		expect(messagesMock.findForUpdates.calledOnce).to.be.true;
-		// the cursor path has no `ts` bound to apply — it paginates on `_updatedAt` alone
-		sinon.assert.calledWith(messagesMock.findForUpdates, rid, { updatedAt: { $gt: new Date(0) } }, { sort: { _updatedAt: 1 } });
+		sinon.assert.calledOnceWithExactly(
+			messagesMock.find,
+			{ rid, _hidden: { $ne: true }, _updatedAt: { $gt: new Date(0) } },
+			{ sort: { _updatedAt: 1, _id: 1 } },
+		);
 		expect(result.updated).to.deep.equal(messages);
 		expect(result.cursor).to.have.keys(['next', 'previous']);
 	});
@@ -281,10 +286,35 @@ describe('handleCursorPagination', () => {
 		expect(result.cursor).to.have.keys(['next', 'previous']);
 	});
 
+	for (const type of ['UPDATED', 'DELETED'] as const) {
+		const field = type === 'UPDATED' ? '_updatedAt' : '_deletedAt';
+		const date = new Date(1000);
+		const first = { _id: 'a', [field]: date };
+		const second = { _id: 'b:2', [field]: date };
+
+		it(`uses the id only where a ${type} page splits a timestamp`, async () => {
+			const find = type === 'UPDATED' ? messagesMock.find : messagesMock.trashFind;
+			find.returns({ toArray: sinon.stub().resolves([first, second]) });
+			const page = await handleCursorPagination(type, 'r', 1, '999');
+			expect(page.cursor).to.deep.equal({ next: '1000:a', previous: '1000' });
+
+			find.returns({ toArray: sinon.stub().resolves([second]) });
+			const last = await handleCursorPagination(type, 'r', 1, page.cursor.next);
+			expect(last.cursor).to.deep.equal({ next: null, previous: '1000:b:2' });
+			expect(find.lastCall.args[0].$or).to.deep.equal([{ [field]: { $gt: date } }, { [field]: date, _id: { $gt: 'a' } }]);
+
+			find.returns({ toArray: sinon.stub().resolves([first]) });
+			const back = await handleCursorPagination(type, 'r', 1, undefined, last.cursor.previous);
+			expect(back.cursor).to.deep.equal({ next: '1000:a', previous: null });
+			expect(find.lastCall.args[0].$or).to.deep.equal([{ [field]: { $lt: date } }, { [field]: date, _id: { $lt: 'b:2' } }]);
+			expect(find.lastCall.args[1].sort).to.deep.equal({ [field]: -1, _id: -1 });
+		});
+	}
+
 	it('should handle empty response correctly', async () => {
 		const rid = 'roomId';
 		const count = 10;
-		messagesMock.findForUpdates.returns({ toArray: sinon.stub().resolves([]) });
+		messagesMock.find.returns({ toArray: sinon.stub().resolves([]) });
 
 		const result = await handleCursorPagination('UPDATED', rid, count);
 
@@ -312,16 +342,31 @@ describe('getMessageHistory', () => {
 	};
 
 	beforeEach(() => {
+		messagesMock.find.reset();
 		messagesMock.findForUpdates.reset();
 		messagesMock.trashFindDeletedAfter.reset();
 		messagesMock.trashFind.reset();
 		getChannelHistoryStub.reset();
 	});
 
+	it('rejects invalid page sizes before querying messages', async () => {
+		for (const count of [0, -1, 1.5]) {
+			const error = await catchError(getMessageHistory(rid, fromId, { type: 'UPDATED', next: '1000', count }));
+			expect(error).to.have.property('error', 'error-invalid-params');
+		}
+		sinon.assert.notCalled(messagesMock.find);
+	});
+
+	it('reports unavailable trash instead of returning an empty page', async () => {
+		const error = await catchError(getMessageHistory(rid, fromId, { type: 'DELETED', next: '1000' }));
+		expect(error.message).to.equal('Message trash is unavailable');
+	});
+
 	it('should reject "fromTs" when combined with cursor pagination', async () => {
 		const error = await catchError(getMessageHistory(rid, fromId, { fromTs: new Date(), type: 'UPDATED', next: '1704067200000' }));
 
 		expect(error).to.have.property('error', 'error-fromTs-requires-lastUpdate');
+		sinon.assert.notCalled(messagesMock.find);
 		sinon.assert.notCalled(messagesMock.findForUpdates);
 	});
 

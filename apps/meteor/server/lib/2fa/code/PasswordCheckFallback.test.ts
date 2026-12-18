@@ -1,26 +1,33 @@
-import { beforeEach, describe, it } from 'node:test';
+import { before, beforeEach, describe, it } from 'node:test';
 
+import { hashPassword } from '@rocket.chat/account-utils';
 import { expect } from 'chai';
 import proxyquire from 'proxyquire';
 import sinon from 'sinon';
 
+import { compareUserPassword } from '../../compareUserPassword';
+
 const settingsGet = sinon.stub();
-const checkPassword = sinon.stub();
+const checkPassword = sinon.spy(compareUserPassword);
 
 const { PasswordCheckFallback } = proxyquire.noCallThru().load('./PasswordCheckFallback', {
-	'meteor/accounts-base': { Accounts: { _checkPasswordAsync: checkPassword } },
+	'../../compareUserPassword': { compareUserPassword: checkPassword },
 	'../../../settings': { settings: { get: settingsGet } },
 });
 
-const userWithPassword = { _id: 'user-id', services: { password: { bcrypt: 'hashed' } } };
+const digest = 'abcdef01'.repeat(8);
+const userWithPassword = { _id: 'user-id', services: { password: { bcrypt: '' } } };
 const userWithoutPassword = { _id: 'sso-user-id', services: {} };
 
 describe('PasswordCheckFallback', () => {
+	before(async () => {
+		userWithPassword.services.password.bcrypt = await hashPassword({ digest, algorithm: 'sha-256' });
+	});
+
 	beforeEach(() => {
 		settingsGet.reset();
 		settingsGet.withArgs('Accounts_TwoFactorAuthentication_Enforce_Password_Fallback').returns(true);
-		checkPassword.reset();
-		checkPassword.resolves({});
+		checkPassword.resetHistory();
 	});
 
 	it('should apply only to users with a password when the fallback is enforced', () => {
@@ -47,14 +54,11 @@ describe('PasswordCheckFallback', () => {
 	});
 
 	it('should accept the password digest whatever its letter case', async () => {
-		expect(await new PasswordCheckFallback().verify(userWithPassword, 'ABCDEF', false)).to.be.true;
-		expect(checkPassword.calledOnceWith(userWithPassword, { digest: 'abcdef', algorithm: 'sha-256' })).to.be.true;
+		expect(await new PasswordCheckFallback().verify(userWithPassword, digest.toUpperCase(), false)).to.be.true;
 	});
 
 	it('should refuse a wrong password', async () => {
-		checkPassword.resolves({ error: new Error('Incorrect password') });
-
-		expect(await new PasswordCheckFallback().verify(userWithPassword, 'abcdef', false)).to.be.false;
+		expect(await new PasswordCheckFallback().verify(userWithPassword, '0'.repeat(64), false)).to.be.false;
 	});
 
 	it('should refuse without checking the password when the fallback does not apply', async () => {

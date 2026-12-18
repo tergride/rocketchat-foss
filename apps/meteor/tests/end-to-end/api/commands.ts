@@ -53,31 +53,12 @@ describe('[Commands]', () => {
 	});
 
 	describe('[/commands.list]', () => {
-		it('should return a list of commands', async () => {
-			const res = await request.get(api('commands.list')).set(credentials).expect(200);
-
-			expect(res.body).to.have.property('success', true);
-			expect(res.body).to.have.property('offset');
-			expect(res.body).to.have.property('count');
-			expect(res.body).to.have.property('total');
-			expect(res.body).to.have.property('commands').and.to.be.an('array');
-		});
-		it('should return a list of commands even requested with count and offset params', async () => {
-			const res = await request
-				.get(api('commands.list'))
-				.set(credentials)
-				.query({
-					count: 5,
-					offset: 0,
-				})
-				.expect(200);
-
-			expect(res.body).to.have.property('success', true);
-			expect(res.body).to.have.property('offset');
-			expect(res.body).to.have.property('count');
-			expect(res.body).to.have.property('total');
-			expect(res.body).to.have.property('commands').and.to.be.an('array');
-		});
+		for (const params of [{}, { count: 5, offset: 0 }]) {
+			it(`reports the unavailable Apps Engine in FOSS for ${JSON.stringify(params)}`, async () => {
+				const res = await request.get(api('commands.list')).set(credentials).query(params).expect(202);
+				expect(res.body).to.deep.equal({ success: true, appsLoaded: false, commands: [], count: 0, offset: 0, total: 0 });
+			});
+		}
 	});
 
 	describe('[/commands.run]', () => {

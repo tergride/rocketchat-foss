@@ -1,7 +1,7 @@
 import { ClientSafeError } from '@rocket.chat/core-services';
 import type { IMessage, IRoom } from '@rocket.chat/core-typings';
 import { Messages } from '@rocket.chat/models';
-import type { FindOptions } from 'mongodb';
+import type { Filter, FindOptions } from 'mongodb';
 
 import { canAccessRoomIdAsync } from '../lib/authorization/canAccessRoom';
 import { getChannelHistory } from '../meteor-methods/messages/getChannelHistory';
@@ -9,45 +9,57 @@ import { getChannelHistory } from '../meteor-methods/messages/getChannelHistory'
 type CursorPaginationType = 'UPDATED' | 'DELETED';
 
 export function extractTimestampFromCursor(cursor: string): Date {
-	const timestamp = parseInt(cursor, 10);
-
-	if (isNaN(timestamp) || new Date(timestamp).toString() === 'Invalid Date') {
-		throw new Error('Invalid Date');
+	const timestamp = cursor.split(':', 1)[0];
+	const date = new Date(Number(timestamp));
+	if (!/^-?\d+$/.test(timestamp) || Number.isNaN(date.getTime()) || cursor === `${timestamp}:`) {
+		throw new ClientSafeError('error-invalid-params', 'Invalid Date', { method: 'messages/get' });
 	}
-
-	return new Date(timestamp);
+	return date;
 }
 
-export function mountCursorQuery({ next, previous, count }: { next?: string; previous?: string; count: number }): {
-	query: { $gt: Date } | { $lt: Date };
+export function mountCursorQuery({
+	next,
+	previous,
+	count,
+	type = 'UPDATED',
+}: {
+	next?: string;
+	previous?: string;
+	count: number;
+	type?: CursorPaginationType;
+}): {
+	query: Filter<IMessage>;
 	options: FindOptions<IMessage>;
 } {
+	const field = type === 'UPDATED' ? '_updatedAt' : '_deletedAt';
+	const direction = previous ? -1 : 1;
 	const options: FindOptions<IMessage> = {
-		sort: { _updatedAt: 1 },
+		sort: { [field]: direction, _id: direction },
 		...(next || previous ? { limit: count + 1 } : {}),
 	};
-
-	if (next) {
-		return { query: { $gt: extractTimestampFromCursor(next) }, options };
+	const cursor = next || previous;
+	const date = cursor ? extractTimestampFromCursor(cursor) : new Date(0);
+	const range = { [field]: previous ? { $lt: date } : { $gt: date } };
+	if (!cursor?.includes(':')) {
+		return { query: range, options };
 	}
 
-	if (previous) {
-		return { query: { $lt: extractTimestampFromCursor(previous) }, options: { ...options, sort: { _updatedAt: -1 } } };
-	}
-
-	return { query: { $gt: new Date(0) }, options };
+	const id = cursor.slice(cursor.indexOf(':') + 1);
+	return { query: { $or: [range, { [field]: date, _id: previous ? { $lt: id } : { $gt: id } }] }, options };
 }
 
-export function mountCursorFromMessage(message: IMessage & { _deletedAt?: Date }, type: 'UPDATED' | 'DELETED'): string {
-	if (type === 'UPDATED' && message._updatedAt) {
-		return `${message._updatedAt.getTime()}`;
+type CursorMessage = Pick<IMessage, '_id' | '_updatedAt'> & { _deletedAt?: Date };
+
+export function mountCursorFromMessage(message: CursorMessage, type: CursorPaginationType, adjacent?: CursorMessage | string): string {
+	const field = type === 'UPDATED' ? '_updatedAt' : '_deletedAt';
+	const timestamp = message[field]?.getTime();
+	if (timestamp === undefined) {
+		throw new ClientSafeError('error-cursor-not-found', 'Cursor not found', { method: 'messages/get' });
 	}
 
-	if (type === 'DELETED' && message._deletedAt) {
-		return `${message._deletedAt.getTime()}`;
-	}
-
-	throw new ClientSafeError('error-cursor-not-found', 'Cursor not found', { method: 'messages/get' });
+	// Keep numeric cursors unless the page boundary splits a millisecond, including on the way back.
+	const tied = typeof adjacent === 'string' ? adjacent.startsWith(`${timestamp}:`) : adjacent?.[field]?.getTime() === timestamp;
+	return tied ? `${timestamp}:${message._id}` : String(timestamp);
 }
 
 export function mountNextCursor(
@@ -62,7 +74,7 @@ export function mountNextCursor(
 	}
 
 	if (previous) {
-		return mountCursorFromMessage(messages[0], type);
+		return mountCursorFromMessage(messages[0], type, previous);
 	}
 
 	if (messages.length <= count && next) {
@@ -70,7 +82,7 @@ export function mountNextCursor(
 	}
 
 	if (messages.length > count && next) {
-		return mountCursorFromMessage(messages[messages.length - 2], type);
+		return mountCursorFromMessage(messages[count - 1], type, messages[count]);
 	}
 
 	return mountCursorFromMessage(messages[messages.length - 1], type);
@@ -87,12 +99,8 @@ export function mountPreviousCursor(
 		return null;
 	}
 
-	if (messages.length <= count && next) {
-		return mountCursorFromMessage(messages[0], type);
-	}
-
-	if (messages.length > count && next) {
-		return mountCursorFromMessage(messages[0], type);
+	if (next) {
+		return mountCursorFromMessage(messages[0], type, next);
 	}
 
 	if (messages.length <= count && previous) {
@@ -100,7 +108,7 @@ export function mountPreviousCursor(
 	}
 
 	if (messages.length > count && previous) {
-		return mountCursorFromMessage(messages[messages.length - 2], type);
+		return mountCursorFromMessage(messages[count - 1], type, messages[count]);
 	}
 
 	return mountCursorFromMessage(messages[0], type);
@@ -138,15 +146,19 @@ export async function handleCursorPagination(
 		previous: string | null;
 	};
 }> {
-	const { query, options } = mountCursorQuery({ next, previous, count });
+	if (!Number.isSafeInteger(count) || count < 1) {
+		throw new ClientSafeError('error-invalid-params', 'Invalid message count', { method: 'messages/get' });
+	}
+	const { query, options } = mountCursorQuery({ next, previous, count, type });
 
-	const response =
+	const records =
 		type === 'UPDATED'
-			? await Messages.findForUpdates(rid, { updatedAt: query }, options).toArray()
-			: ((await Messages.trashFind(
-					{ rid, _deletedAt: query },
-					{ projection: { _id: 1, _deletedAt: 1 }, ...options },
-				)!.toArray()) as IMessage[]);
+			? Messages.find({ rid, _hidden: { $ne: true }, ...query }, options)
+			: Messages.trashFind({ rid, ...query }, { projection: { _id: 1, _deletedAt: 1 }, ...options });
+	if (!records) {
+		throw new Error('Message trash is unavailable');
+	}
+	const response = await records.toArray();
 
 	const cursor = {
 		next: mountNextCursor(response, count, type, next, previous),

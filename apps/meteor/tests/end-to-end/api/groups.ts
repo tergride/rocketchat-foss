@@ -1,4 +1,4 @@
-import { after, before, beforeEach, describe, it } from 'node:test';
+import { after, before, beforeEach, describe, it, type TestContext } from 'node:test';
 
 import type { Credentials } from '@rocket.chat/api-client';
 import { TeamType, type IIntegration, type IMessage, type IRoom, type ITeam, type IUser } from '@rocket.chat/core-typings';
@@ -10,6 +10,7 @@ import { CI_MAX_ROOMS_PER_GUEST as maxRoomsPerGuest } from '../../data/constants
 import { createGroup, deleteGroup } from '../../data/groups.helper';
 import { createIntegration, removeIntegration } from '../../data/integration.helper';
 import { updatePermission, updateSetting } from '../../data/permissions.helper';
+import { connectPresence } from '../../data/presence.helper';
 import { createRoom, deleteRoom } from '../../data/rooms.helper';
 import { createTeam, deleteTeam } from '../../data/teams.helper';
 import { testFileUploads } from '../../data/uploads.helper';
@@ -1599,16 +1600,9 @@ describe('[Groups]', () => {
 	});
 
 	describe('/groups.online', () => {
-		const createUserAndChannel = async (setAsOnline = true) => {
+		const createUserAndChannel = async (t: TestContext) => {
 			const testUser = await createUser();
 			const testUserCredentials = await login(testUser.username, password);
-
-			if (setAsOnline) {
-				await request.post(api('users.setStatus')).set(testUserCredentials).send({
-					message: '',
-					status: 'online',
-				});
-			}
 
 			const roomName = `group-test-${Date.now()}`;
 
@@ -1617,6 +1611,10 @@ describe('[Groups]', () => {
 				type: 'p',
 				members: [testUser.username],
 				credentials: testUserCredentials,
+			});
+			t.after(async () => {
+				await request.post(api('groups.delete')).set(testUserCredentials).send({ roomId: roomResponse.body.group._id }).expect(200);
+				await deleteUser(testUser);
 			});
 
 			return {
@@ -1637,8 +1635,8 @@ describe('[Groups]', () => {
 				});
 		});
 
-		it("should reject the removed 'query' parameter even alongside a valid '_id'", async () => {
-			const { testUserCredentials, room } = await createUserAndChannel();
+		it("should reject the removed 'query' parameter even alongside a valid '_id'", async (t) => {
+			const { testUserCredentials, room } = await createUserAndChannel(t);
 
 			await request
 				.get(api('groups.online'))
@@ -1651,8 +1649,9 @@ describe('[Groups]', () => {
 				});
 		});
 
-		it('should return an array with online members', async () => {
-			const { testUser, testUserCredentials, room } = await createUserAndChannel();
+		it('should return an array with online members', async (t) => {
+			const { testUser, testUserCredentials, room } = await createUserAndChannel(t);
+			await connectPresence(t, testUserCredentials);
 
 			const response = await request.get(api('groups.online')).set(testUserCredentials).query({
 				_id: room._id,
@@ -1668,8 +1667,9 @@ describe('[Groups]', () => {
 			expect(body.online).to.deep.include(expected);
 		});
 
-		it('should return an empty array if members are offline', async () => {
-			const { testUserCredentials, room } = await createUserAndChannel(false);
+		it('keeps members offline without a DDP connection even if their status preference is online', async (t) => {
+			const { testUserCredentials, room } = await createUserAndChannel(t);
+			await request.post(api('users.setStatus')).set(testUserCredentials).send({ status: 'online' }).expect(200);
 
 			const response = await request.get(api('groups.online')).set(testUserCredentials).query({
 				_id: room._id,
@@ -1680,11 +1680,12 @@ describe('[Groups]', () => {
 			expect(body.online).to.deep.equal([]);
 		});
 
-		it('should return an error if requesting user is not in group', async () => {
+		it('should return an error if requesting user is not in group', async (t) => {
 			const outsider = await createUser();
+			t.after(() => deleteUser(outsider));
 			const outsiderCredentials = await login(outsider.username, password);
 
-			const { room } = await createUserAndChannel();
+			const { room } = await createUserAndChannel(t);
 
 			await request
 				.get(api('groups.online'))

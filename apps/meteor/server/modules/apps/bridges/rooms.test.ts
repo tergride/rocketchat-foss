@@ -60,19 +60,21 @@ describe('AppRoomBridge.create', () => {
 		bridge = new AppRoomBridge(orchestrator);
 	});
 
-	it('passes the ABAC attributes of a private room to the creation guard', async () => {
-		expect(await bridge.create(buildRoom(RoomType.PRIVATE_GROUP, abacAttributes), [], 'app-id')).to.equal('room-id');
-		expect(createPrivateGroupMethod.firstCall.args[7]).to.deep.equal(abacAttributes);
+	it('rejects ABAC attributes even if a legacy setting enables ABAC', async () => {
+		await expect(bridge.create(buildRoom(RoomType.PRIVATE_GROUP, abacAttributes), [], 'app-id')).to.be.rejectedWith(
+			'ABAC unavailable: not-enabled',
+		);
+		expect(createPrivateGroupMethod.called).to.be.false;
 	});
 
 	it('names the app creating a private room', async () => {
-		await bridge.create(buildRoom(RoomType.PRIVATE_GROUP, abacAttributes), [], 'app-id');
+		await bridge.create(buildRoom(RoomType.PRIVATE_GROUP), [], 'app-id');
 
 		expect(createPrivateGroupMethod.firstCall.args[8]).to.deep.equal({ creator: 'creator-id', app: { _id: 'app-id', name: 'Classifier' } });
 	});
 
 	it('names the app by id when its name is unknown', async () => {
-		await bridge.create(buildRoom(RoomType.PRIVATE_GROUP, abacAttributes), [], 'unknown-app-id');
+		await bridge.create(buildRoom(RoomType.PRIVATE_GROUP), [], 'unknown-app-id');
 
 		expect(createPrivateGroupMethod.firstCall.args[8]).to.deep.equal({
 			creator: 'creator-id',
@@ -103,7 +105,7 @@ describe('AppRoomBridge.create', () => {
 	].forEach(({ shape, abacAttributes: malformed }) => {
 		it(`refuses ABAC attributes given as ${shape}`, async () => {
 			await expect(bridge.create({ ...buildRoom(RoomType.PRIVATE_GROUP), abacAttributes: malformed }, [], 'app-id')).to.be.rejectedWith(
-				'error-abac-invalid-attributes',
+				'ABAC unavailable: invalid-attributes',
 			);
 			expect(createPrivateGroupMethod.called).to.be.false;
 		});
@@ -113,7 +115,7 @@ describe('AppRoomBridge.create', () => {
 		getSetting.withArgs('ABAC_Enabled').returns(false);
 
 		await expect(bridge.create(buildRoom(RoomType.PRIVATE_GROUP, abacAttributes), [], 'app-id')).to.be.rejectedWith(
-			'error-abac-not-enabled',
+			'ABAC unavailable: not-enabled',
 		);
 		expect(createPrivateGroupMethod.called).to.be.false;
 	});
@@ -127,7 +129,7 @@ describe('AppRoomBridge.create', () => {
 	[RoomType.CHANNEL, RoomType.DIRECT_MESSAGE].forEach((type) => {
 		it(`refuses ABAC attributes on a room of type ${type}`, async () => {
 			await expect(bridge.create(buildRoom(type, abacAttributes), ['member'], 'app-id')).to.be.rejectedWith(
-				'error-abac-attributes-private-rooms-only',
+				'ABAC unavailable: not-enabled',
 			);
 			expect(createChannelMethod.called).to.be.false;
 			expect(createDirectMessage.called).to.be.false;

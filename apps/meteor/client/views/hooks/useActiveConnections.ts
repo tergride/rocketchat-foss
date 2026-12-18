@@ -9,7 +9,7 @@ export const useActiveConnections = (): UseQueryResult<{ max: number; current: n
 
 		queryFn: async () => {
 			const { current, max } = await getConnections();
-			return { current, max, percentage: Math.min((current / max) * 100, 100) };
+			return { current, max, percentage: max > 0 ? Math.min((current / max) * 100, 100) : 0 };
 		},
 
 		staleTime: 1000 * 60,

@@ -3,6 +3,7 @@ import { Message } from '@rocket.chat/core-services';
 import type { IMessage, IRoom } from '@rocket.chat/core-typings';
 import { Messages } from '@rocket.chat/models';
 import { isAbsoluteURL, isRecord } from '@rocket.chat/tools';
+import { ObjectId } from 'mongodb';
 
 import { isRelativeURL } from '../../../lib/utils/isRelativeURL';
 import { afterSaveMessage } from '../../hooks/messages/afterSaveMessage';
@@ -254,12 +255,13 @@ export const sendMessage = async function (user: any, message: any, room: any, o
 		);
 		message._id = _id;
 	} else {
-		const messageAlreadyExists = message._id && (await Messages.findOneById(message._id, { projection: { _id: 1 } }));
-		if (messageAlreadyExists) {
+		if (!message._id || typeof message._id !== 'string') {
+			// BaseRaw stamps a copy when it generates the id. Keep the persisted timestamp on the returned message.
+			message._id = new ObjectId().toHexString();
+		} else if (await Messages.findOneById(message._id, { projection: { _id: 1 } })) {
 			return;
 		}
-		const { insertedId } = await Messages.insertOne(message);
-		message._id = insertedId;
+		await Messages.insertOne(message);
 	}
 
 	if (Apps.self?.isLoaded()) {

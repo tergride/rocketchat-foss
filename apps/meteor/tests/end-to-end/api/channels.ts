@@ -10,6 +10,7 @@ import { pinMessage, sendMessage, starMessage, updateMessage } from '../../data/
 import { CI_MAX_ROOMS_PER_GUEST as maxRoomsPerGuest } from '../../data/constants';
 import { createIntegration, removeIntegration } from '../../data/integration.helper';
 import { updatePermission, updateSetting } from '../../data/permissions.helper';
+import { connectPresence } from '../../data/presence.helper';
 import { createRoom, deleteRoom } from '../../data/rooms.helper';
 import { createTeam, deleteTeam } from '../../data/teams.helper';
 import { testFileUploads } from '../../data/uploads.helper';
@@ -1379,11 +1380,6 @@ describe('[Channels]', () => {
 			const testUserCredentials = await login(testUser.username, password);
 			createdUsers.push(testUser);
 
-			await request.post(api('users.setStatus')).set(testUserCredentials).send({
-				message: '',
-				status: 'online',
-			});
-
 			const roomName = `group-test-${Date.now()}`;
 
 			const roomResponse = await createRoom({
@@ -1401,10 +1397,8 @@ describe('[Channels]', () => {
 		};
 
 		after(async () => {
-			await Promise.all([
-				createdUsers.map((user) => deleteUser(user)),
-				createdChannels.map((channel) => deleteRoom({ type: 'c', roomId: channel._id })),
-			]);
+			await Promise.all(createdChannels.map((channel) => deleteRoom({ type: 'c', roomId: channel._id })));
+			await Promise.all(createdUsers.map((user) => deleteUser(user)));
 		});
 
 		it("should return an error if '_id' is missing", () =>
@@ -1431,8 +1425,9 @@ describe('[Channels]', () => {
 				});
 		});
 
-		it('should return an array with online members', async () => {
+		it('should return an array with online members', async (t) => {
 			const { testUser, testUserCredentials, room } = await createUserAndChannel();
+			await connectPresence(t, testUserCredentials);
 
 			await request
 				.get(api('channels.online'))
@@ -1452,11 +1447,13 @@ describe('[Channels]', () => {
 				});
 		});
 
-		it('should return an empty array if requesting user is not in channel', async () => {
+		it('shows online members of a public channel to a nonmember with access', async (t) => {
 			const outsider = await createUser();
+			createdUsers.push(outsider);
 			const outsiderCredentials = await login(outsider.username, password);
 
-			const { testUser, room } = await createUserAndChannel();
+			const { testUser, testUserCredentials, room } = await createUserAndChannel();
+			await connectPresence(t, testUserCredentials);
 
 			await request
 				.get(api('channels.online'))

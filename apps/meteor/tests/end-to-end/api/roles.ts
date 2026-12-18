@@ -11,34 +11,23 @@ import { createUser, deleteUser, login } from '../../data/users.helper';
 
 describe('[Roles]', () => {
 	const isEnterprise = Boolean(process.env.IS_EE);
+	// These Enterprise routes are absent from the FOSS API types.
+	const createRolePath = '/api/v1/roles.create';
+	const updateRolePath = '/api/v1/roles.update';
 
 	before((_t, done) => getCredentials(done));
 
-	describe.skip('[/roles.create]', () => {
+	describe('[/roles.create]', () => {
 		const testRoleName = `role.test.${Date.now()}`;
-		// TODO this is not the right way to do it. We're doing this way for now just because we have separate CI jobs for EE and CE,
-		// ideally we should have a single CI job that adds a license and runs both CE and EE tests.
-		it('should throw an error when not running EE to create a role', { skip: isEnterprise }, async () => {
-			await request
-				.post(api('roles.create'))
-				.set(credentials)
-				.send({
-					name: testRoleName,
-				})
-				.expect('Content-Type', 'application/json')
-				.expect(400)
-				.expect((res: Response) => {
-					expect(res.body).to.have.property('success', false);
-					expect(res.body).to.have.property('error', 'This is an enterprise feature [error-action-not-allowed]');
-					expect(res.body).to.have.property('errorType', 'error-action-not-allowed');
-				});
+		it('does not expose role creation in FOSS', { skip: isEnterprise }, async () => {
+			await request.post(createRolePath).set(credentials).send({ name: testRoleName }).expect(404);
 		});
 
 		// TODO this is not the right way to do it. We're doing this way for now just because we have separate CI jobs for EE and CE,
 		// ideally we should have a single CI job that adds a license and runs both CE and EE tests.
 		it('should successfully create a role in EE', { skip: !isEnterprise }, async () => {
 			await request
-				.post(api('roles.create'))
+				.post(createRolePath)
 				.set(credentials)
 				.send({
 					name: testRoleName,
@@ -64,7 +53,7 @@ describe('[Roles]', () => {
 			}
 
 			await request
-				.post(api('roles.create'))
+				.post(createRolePath)
 				.set(credentials)
 				.send({
 					name: testRoleName,
@@ -88,30 +77,15 @@ describe('[Roles]', () => {
 			});
 		});
 
-		// TODO this is not the right way to do it. We're doing this way for now just because we have separate CI jobs for EE and CE,
-		// ideally we should have a single CI job that adds a license and runs both CE and EE tests.
-		it('should throw an error when not running EE to update a role', { skip: isEnterprise }, async () => {
-			await request
-				.post(api('roles.update'))
-				.set(credentials)
-				.send({
-					name: testRoleName,
-					roleId: testRoleId,
-				})
-				.expect('Content-Type', 'application/json')
-				.expect(400)
-				.expect((res: Response) => {
-					expect(res.body).to.have.property('success', false);
-					expect(res.body).to.have.property('error', 'This is an enterprise feature [error-action-not-allowed]');
-					expect(res.body).to.have.property('errorType', 'error-action-not-allowed');
-				});
+		it('does not expose role updates in FOSS', { skip: isEnterprise }, async () => {
+			await request.post(updateRolePath).set(credentials).send({ name: newTestRoleName, roleId: testRoleName }).expect(404);
 		});
 
 		// TODO this is not the right way to do it. We're doing this way for now just because we have separate CI jobs for EE and CE,
 		// ideally we should have a single CI job that adds a license and runs both CE and EE tests.
 		it('should successfully update a role in EE', { skip: !isEnterprise }, async () => {
 			await request
-				.post(api('roles.update'))
+				.post(updateRolePath)
 				.set(credentials)
 				.send({
 					name: newTestRoleName,
@@ -143,7 +117,7 @@ describe('[Roles]', () => {
 			}
 
 			await request
-				.post(api('roles.create'))
+				.post(createRolePath)
 				.set(credentials)
 				.send({
 					name: testRoleName,
@@ -276,7 +250,7 @@ describe('[Roles]', () => {
 			testUserCredentials = await login(testUser.username, password);
 			await updatePermission('access-permissions', ['admin']);
 			await request
-				.post(api('roles.create'))
+				.post(createRolePath)
 				.set(credentials)
 				.send({
 					name: testRoleName,
@@ -365,7 +339,7 @@ describe('[Roles]', () => {
 			}
 
 			await request
-				.post(api('roles.create'))
+				.post(createRolePath)
 				.set(credentials)
 				.send({
 					name: testRoleName,

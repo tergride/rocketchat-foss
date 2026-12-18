@@ -18,14 +18,14 @@ describe('isXMPPServerEnabled', () => {
 
 	beforeEach(() => settingsGet.reset());
 
-	it('is enabled with a domain the server can serve', () => {
+	it('stays disabled in FOSS even with an enabled legacy domain', () => {
 		given(true, 'chat.example.com');
-		expect(isXMPPServerEnabled()).to.be.true;
+		expect(isXMPPServerEnabled()).to.be.false;
 	});
 
-	it('is enabled with a padded domain, which the server trims', () => {
+	it('stays disabled with a padded domain', () => {
 		given(true, ' chat.example.com ');
-		expect(isXMPPServerEnabled()).to.be.true;
+		expect(isXMPPServerEnabled()).to.be.false;
 	});
 
 	['', '   ', 'exa mple.com', 'chat..example.com'].forEach((domain) => {

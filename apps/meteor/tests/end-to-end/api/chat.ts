@@ -12,7 +12,7 @@ import { followMessage, getMessageById, sendMessage, sendSimpleMessage, deleteMe
 import { withDatabase } from '../../data/database.helper';
 import { imgURL } from '../../data/interactions';
 import { mockServerHealthy, mockServerReset, mockServerSet } from '../../data/mock-server.helper';
-import { updatePermission, updateSetting } from '../../data/permissions.helper';
+import { getSettingValueById, updatePermission, updateSetting } from '../../data/permissions.helper';
 import { retry } from '../../data/retry';
 import { addUserToRoom, createRoom, deleteRoom, getSubscriptionByRoomId } from '../../data/rooms.helper';
 import { adminUsername, password } from '../../data/user';
@@ -57,6 +57,18 @@ describe('[Chat]', () => {
 	after(async () => {
 		await deleteRoom({ type: 'c', roomId: testChannel._id });
 		await deleteRoom({ type: 'c', roomId: protectedChannel._id });
+	});
+
+	(['chat.postMessage', 'chat.sendMessage'] as const).forEach((endpoint) => {
+		it(`${endpoint} returns the stored timestamp when the server assigns the message id`, async () => {
+			const text = `Timestamp check for ${endpoint}`;
+			const payload =
+				endpoint === 'chat.postMessage' ? { roomId: testChannel._id, text } : { message: { rid: testChannel._id, msg: text } };
+			const { body } = await request.post(api(endpoint)).set(credentials).send(payload).expect(200);
+			expect(body.message._updatedAt).to.be.a('string');
+			const stored = await getMessageById({ msgId: body.message._id });
+			expect(body.message._updatedAt).to.equal(stored._updatedAt);
+		});
 	});
 
 	describe('/chat.postMessage', () => {
@@ -3260,23 +3272,8 @@ describe('[Chat]', () => {
 		});
 
 		describe('when an error occurs', () => {
-			// TODO this is not the right way to do it. We're doing this way for now just because we have separate CI jobs for EE and CE,
-			// ideally we should have a single CI job that adds a license and runs both CE and EE tests.
-			it('should throw error-action-not-allowed error when not running EE', { skip: isEnterprise }, (_t, done) => {
-				void request
-					.get(api(`chat.getMessageReadReceipts`))
-					.set(credentials)
-					.query({
-						messageId: message._id,
-					})
-					.expect('Content-Type', 'application/json')
-					.expect(400)
-					.expect((res) => {
-						expect(res.body).to.have.property('success', false);
-						expect(res.body).to.have.property('error', 'This is an enterprise feature [error-action-not-allowed]');
-						expect(res.body).to.have.property('errorType', 'error-action-not-allowed');
-					})
-					.end(done);
+			it('does not expose message read receipts in FOSS', { skip: isEnterprise }, async () => {
+				await request.get(api('chat.getMessageReadReceipts')).set(credentials).query({ messageId: message._id }).expect(404);
 			});
 
 			it('should return statusCode: 400 and an error when no messageId is provided', { skip: !isEnterprise }, (_t, done) => {
@@ -4444,6 +4441,54 @@ describe('[Chat]', () => {
 			});
 		});
 
+		(['UPDATED', 'DELETED'] as const).forEach((type) => {
+			it(`paginates ${type} messages with identical timestamps in both directions`, async (t) => {
+				const roomId: string = (await createRoom({ type: 'c', name: `sync-ties-${Random.id()}` })).body.channel._id;
+				t.after(() => deleteRoom({ type: 'c', roomId }));
+				const ids: string[] = [];
+				for (const text of ['one', 'two', 'three']) {
+					const { body } = await sendSimpleMessage({ roomId, text });
+					ids.push(body.message._id);
+					if (type === 'DELETED') {
+						await deleteMessage({ roomId, msgId: body.message._id });
+					}
+				}
+				ids.sort();
+
+				const timestamp = new Date();
+				const collection = type === 'UPDATED' ? 'rocketchat_message' : 'rocketchat__trash';
+				const field = type === 'UPDATED' ? '_updatedAt' : '_deletedAt';
+				const { matchedCount } = await withDatabase((db) =>
+					db
+						.collection<IMessage & { _deletedAt?: Date }>(collection)
+						.updateMany({ rid: roomId, _id: { $in: ids } }, { $set: { [field]: timestamp } }),
+				);
+				expect(matchedCount).to.equal(ids.length);
+
+				const page = async (direction: 'next' | 'previous', cursor: string, expectedId: string) => {
+					const { body } = await request
+						.get(api('chat.syncMessages'))
+						.set(credentials)
+						.query({ roomId, type, count: 1, [direction]: cursor })
+						.expect(200);
+					const messages = type === 'UPDATED' ? body.result.updated : body.result.deleted;
+					expect(messages.map(({ _id }: IMessage) => _id)).to.deep.equal([expectedId]);
+					return body.result.cursor;
+				};
+
+				const first = await page('next', String(timestamp.getTime() - 1), ids[0]);
+				expect(first.next).to.equal(`${timestamp.getTime()}:${ids[0]}`);
+				const middle = await page('next', first.next, ids[1]);
+				const last = await page('next', middle.next, ids[2]);
+				expect(last.next).to.be.null;
+				const back = await page('previous', last.previous, ids[1]);
+				expect(back).to.deep.equal(middle);
+				const start = await page('previous', back.previous, ids[0]);
+				expect(start.previous).to.be.null;
+				expect(start.next).to.equal(first.next);
+			});
+		});
+
 		it('should return all updated messages with a cursor when "type" parameter is "UPDATED"', async () => {
 			const lastUpdate = new Date();
 			const firstMessage = await sendSimpleMessage({ roomId: testChannel._id, text: 'First Message' });
@@ -5558,8 +5603,16 @@ describe('Threads', () => {
 	});
 
 	describe('[/chat.getURLPreview]', () => {
-		const url = 'https://www.youtube.com/watch?v=no050HN4ojo';
-		it('should return the URL preview with metadata and headers', async () => {
+		const path = '/page/url-preview';
+		const url = `http://mock-server.dev:8080${path}`;
+		it('should return the URL preview with metadata and headers', async (t) => {
+			const [ports, allowlist] = await Promise.all([getSettingValueById('API_EmbedSafePorts'), getSettingValueById('SSRF_Allowlist')]);
+			t.after(() =>
+				Promise.all([updateSetting('API_EmbedSafePorts', ports), updateSetting('SSRF_Allowlist', allowlist), mockServerReset()]),
+			);
+			await mockServerSet('GET', path, '<html><head><title>Preview Test</title></head><body></body></html>');
+			await Promise.all([updateSetting('API_EmbedSafePorts', '80, 443, 8080'), updateSetting('SSRF_Allowlist', 'mock-server.dev')]);
+
 			await request
 				.get(api('chat.getURLPreview'))
 				.set(credentials)
@@ -5573,6 +5626,7 @@ describe('Threads', () => {
 					expect(res.body).to.have.property('success', true);
 					expect(res.body).to.have.property('urlPreview').and.to.be.an('object').that.is.not.empty;
 					expect(res.body.urlPreview).to.have.property('url', url);
+					expect(res.body.urlPreview.meta).to.have.property('pageTitle', 'Preview Test');
 					expect(res.body.urlPreview).to.have.property('headers').and.to.be.an('object').that.is.not.empty;
 				});
 		});

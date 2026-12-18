@@ -8,6 +8,7 @@ import { expect } from 'chai';
 import { getCredentials, api, request, credentials, apiUsername, apiEmail } from '../../data/api-data';
 import { pinMessage, sendMessage, starMessage, updateMessage } from '../../data/chat.helper';
 import { updateSetting, updatePermission } from '../../data/permissions.helper';
+import { connectPresence } from '../../data/presence.helper';
 import { deleteRoom } from '../../data/rooms.helper';
 import { testFileUploads } from '../../data/uploads.helper';
 import { password, adminUsername } from '../../data/user';
@@ -23,8 +24,6 @@ describe('[Direct Messages]', () => {
 
 	before(async () => {
 		user = await createUser();
-		const cred = await login(user.username, password);
-		await setUserStatus(cred);
 		await request
 			.post(api('im.create'))
 			.set(credentials)
@@ -381,8 +380,8 @@ describe('[Direct Messages]', () => {
 					expect(im).to.have.property('t').and.to.be.eq('d');
 					expect(im).to.have.property('msgs').and.to.be.a('number');
 					expect(im).to.have.property('usernames').and.to.be.an('array');
-					expect(im).to.have.property('ro');
-					expect(im).to.have.property('sysMes');
+					expect(im.ro ?? false).to.be.false;
+					expect(im.sysMes ?? []).to.deep.equal([]);
 					expect(im).to.have.property('_updatedAt');
 					expect(im).to.have.property('ts');
 					expect(im).to.have.property('lastMessage');
@@ -443,8 +442,8 @@ describe('[Direct Messages]', () => {
 			expect(im).to.have.property('t').and.to.be.eq('d');
 			expect(im).to.have.property('msgs').and.to.be.a('number');
 			expect(im).to.have.property('usernames').and.to.be.an('array');
-			expect(im).to.have.property('ro');
-			expect(im).to.have.property('sysMes');
+			expect(im.ro ?? false).to.be.false;
+			expect(im.sysMes ?? []).to.deep.equal([]);
 			expect(im).to.have.property('_updatedAt');
 			expect(im).to.have.property('ts');
 			expect(im).to.have.property('lastMessage');
@@ -1115,7 +1114,8 @@ describe('[Direct Messages]', () => {
 			expect(res.body).to.have.property('total').and.to.be.equal(2);
 			expect(res.body).to.have.property('members').and.to.have.lengthOf(2);
 		});
-		it('should return and array with one member queried by status', async () => {
+		it('returns only the connected member when filtered by online status', async (t) => {
+			await connectPresence(t, await login(user.username, password));
 			const res = await request
 				.get(api('im.members'))
 				.set(credentials)
@@ -1131,6 +1131,7 @@ describe('[Direct Messages]', () => {
 			expect(res.body).to.have.property('offset').and.to.be.equal(0);
 			expect(res.body).to.have.property('total').and.to.be.equal(1);
 			expect(res.body).to.have.property('members').and.to.have.lengthOf(1);
+			expect(res.body.members[0]._id).to.equal(user._id);
 		});
 	});
 

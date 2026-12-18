@@ -5,6 +5,7 @@ import type { Response } from 'supertest';
 
 import { getCredentials, api, request, credentials } from '../../data/api-data';
 import { updatePermission } from '../../data/permissions.helper';
+import { connectPresence } from '../../data/presence.helper';
 import { password } from '../../data/user';
 import { createUser, deleteUser, login } from '../../data/users.helper';
 
@@ -61,17 +62,15 @@ describe('[Presence]', () => {
 			await updatePermission('manage-user-status', ['admin']);
 		});
 
-		it('should return current and max connections of 200', async () => {
-			await request
-				.get(api('presence.getConnections'))
-				.set(credentials)
-				.expect('Content-Type', 'application/json')
-				.expect(200)
-				.expect((res: Response) => {
-					expect(res.body).to.have.property('success', true);
-					expect(res.body).to.have.property('current').to.be.a('number');
-					expect(res.body).to.have.property('max').to.be.a('number').and.to.be.equal(200);
-				});
+		it('reports the current and peak DDP connection counts', async (t) => {
+			const connections = () =>
+				request.get(api('presence.getConnections')).set(credentials).expect('Content-Type', 'application/json').expect(200);
+			const { body: initial } = await connections();
+			await connectPresence(t, unauthorizedUserCredentials);
+			const { body } = await connections();
+			expect(body.success).to.be.true;
+			expect(body.current).to.equal(initial.current + 1);
+			expect(body.max).to.equal(Math.max(initial.max, body.current));
 		});
 	});
 

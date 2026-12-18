@@ -577,7 +577,7 @@ describe('saveRoomSettings', () => {
 		});
 	});
 
-	describe('ABAC managed rooms', () => {
+	describe('private rooms with legacy ABAC metadata in FOSS', () => {
 		beforeEach(() => {
 			settingsGet.withArgs('ABAC_Enabled').returns(true);
 			givenRoom({ t: 'p', abacAttributes });
@@ -588,19 +588,22 @@ describe('saveRoomSettings', () => {
 			{ setting: 'roomAnnouncement', field: 'announcement', saver: roomWrites.setAnnouncementById },
 			{ setting: 'roomDescription', field: 'description', saver: roomWrites.setDescriptionById },
 		]) {
-			it(`should refuse a new ${setting}`, async () => {
+			it(`should allow an editor to change ${setting}`, async () => {
 				givenRoom({ t: 'p', abacAttributes, [field]: 'current' });
 
-				await expectRefused({ [setting]: 'new' });
+				await saveRoomSettings(userId, rid, { [setting]: 'new' });
+				expect(saver.calledOnceWith(rid, 'new')).to.be.true;
 			});
 
-			it(`should refuse clearing ${setting}`, async () => {
+			it(`should allow an editor to clear ${setting}`, async () => {
 				givenRoom({ t: 'p', abacAttributes, [field]: 'current' });
 
-				await expectRefused({ [setting]: '' });
+				await saveRoomSettings(userId, rid, { [setting]: '' });
+				expect(saver.calledOnceWith(rid, '')).to.be.true;
 			});
 
-			it(`should refuse adding ${setting} to a room without one`, async () => {
+			it(`should still require edit-room permission to add ${setting}`, async () => {
+				hasPermission.withArgs(userId, 'edit-room', rid).resolves(false);
 				await expectRefused({ [setting]: 'new' });
 			});
 

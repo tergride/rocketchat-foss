@@ -30,6 +30,7 @@ import {
 	updatePermission,
 	updateSetting,
 } from '../../data/permissions.helper';
+import { connectPresence } from '../../data/presence.helper';
 import { assignRoleToUser, createCustomRole, deleteCustomRole } from '../../data/roles.helper';
 import { actionRoom, createRoom, deleteRoom } from '../../data/rooms.helper';
 import { createTeam, deleteTeam } from '../../data/teams.helper';
@@ -1434,7 +1435,7 @@ describe('[Rooms]', () => {
 		let testChannel: IRoom;
 		let testGroup: IRoom;
 		let testDM: IRoom;
-		const expectedKeys = ['_id', 'name', 'fname', 't', 'msgs', 'usersCount', 'u', 'ts', 'ro', 'sysMes', 'default', '_updatedAt'];
+		const expectedKeys = ['_id', 'name', 'fname', 't', 'msgs', 'usersCount', 'u', 'ts', 'ro', '_updatedAt'];
 		const testChannelName = `channel.test.${Date.now()}-${Math.random()}`;
 		const testGroupName = `group.test.${Date.now()}-${Math.random()}`;
 		let user: TestUser<IUser>;
@@ -1455,57 +1456,24 @@ describe('[Rooms]', () => {
 			]),
 		);
 
-		it('should return the info about the created channel correctly searching by roomId', async () => {
-			const res = await request
-				.get(api('rooms.info'))
-				.set(credentials)
-				.query({
-					roomId: testChannel._id,
-				})
-				.expect(200);
+		(['channel', 'group'] as const).forEach((kind) => {
+			(['roomId', 'roomName'] as const).forEach((key) => {
+				it(`returns the created ${kind} by ${key}`, async () => {
+					const room = kind === 'channel' ? testChannel : testGroup;
+					const res = await request
+						.get(api('rooms.info'))
+						.set(credentials)
+						.query({ [key]: key === 'roomId' ? room._id : room.name })
+						.expect(200);
 
-			expect(res.body).to.have.property('success', true);
-			expect(res.body).to.have.property('room').and.to.be.an('object');
-			expect(res.body.room).to.have.keys(expectedKeys);
-		});
-		it('should return the info about the created channel correctly searching by roomName', async () => {
-			const res = await request
-				.get(api('rooms.info'))
-				.set(credentials)
-				.query({
-					roomName: testChannel.name,
-				})
-				.expect(200);
-
-			expect(res.body).to.have.property('success', true);
-			expect(res.body).to.have.property('room').and.to.be.an('object');
-			expect(res.body.room).to.have.all.keys(expectedKeys);
-		});
-		it('should return the info about the created group correctly searching by roomId', async () => {
-			const res = await request
-				.get(api('rooms.info'))
-				.set(credentials)
-				.query({
-					roomId: testGroup._id,
-				})
-				.expect(200);
-
-			expect(res.body).to.have.property('success', true);
-			expect(res.body).to.have.property('room').and.to.be.an('object');
-			expect(res.body.room).to.have.all.keys(expectedKeys);
-		});
-		it('should return the info about the created group correctly searching by roomName', async () => {
-			const res = await request
-				.get(api('rooms.info'))
-				.set(credentials)
-				.query({
-					roomName: testGroup.name,
-				})
-				.expect(200);
-
-			expect(res.body).to.have.property('success', true);
-			expect(res.body).to.have.property('room').and.to.be.an('object');
-			expect(res.body.room).to.have.all.keys(expectedKeys);
+					expect(res.body.success).to.be.true;
+					const { sysMes, default: isDefault, ...fields } = res.body.room;
+					expect(fields).to.have.all.keys(expectedKeys);
+					expect(fields).to.include({ _id: room._id, name: room.name, t: room.t, ro: false });
+					expect(isDefault ?? false).to.be.false;
+					expect(sysMes ?? []).to.deep.equal([]);
+				});
+			});
 		});
 		it('should return the info about the created DM correctly searching by roomId', async () => {
 			const res = await request
@@ -5057,7 +5025,8 @@ describe('[Rooms]', () => {
 				request.post(api('users.setStatus')).set(memberUser2Credentials).send({ status: 'offline', userId: memberUser2._id }).expect(200),
 			);
 
-			it('should sort by user status after user role', async () => {
+			it('should sort by user status after user role', async (t) => {
+				await connectPresence(t, memberUser2Credentials);
 				const response = await request
 					.get(api('rooms.membersOrderedByRole'))
 					.set(credentials)
