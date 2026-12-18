@@ -45,6 +45,7 @@ import {
 	sendAgentMessage,
 	fetchInquiry,
 	takeInquiry,
+	disconnectAgents,
 } from '../../data/livechat/rooms';
 import type { DummyResponse } from '../../data/livechat/utils';
 import { sleep } from '../../data/livechat/utils';
@@ -81,6 +82,7 @@ describe('LIVECHAT - rooms', () => {
 	let appId: string;
 
 	before((_t, done) => getCredentials(done));
+	after(disconnectAgents);
 
 	before(async () => {
 		if (IS_EE) {
@@ -1119,6 +1121,7 @@ describe('LIVECHAT - rooms', () => {
 				.expect(400)
 				.expect((res: Response) => {
 					expect(res.body).to.have.property('success', false);
+					expect(res.body.error).to.equal('error-forwarding-chat');
 				});
 		});
 
@@ -2041,69 +2044,67 @@ describe('LIVECHAT - rooms', () => {
 		});
 
 		describe('uploading', () => {
+			let visitor: ILivechatVisitor;
 			let room: IOmnichannelRoom;
 
 			before(async () => {
 				visitor = await createVisitor();
 				room = await createLivechatRoom(visitor.token);
-				await updateSetting('Livechat_fileupload_enabled', false);
+				await updateSetting('Livechat_fileupload_enabled', true);
+				await updateSetting('FileUpload_Enabled', true);
 			});
 
 			after(async () => {
 				await closeOmnichannelRoom(room._id);
+				await deleteVisitor(visitor.token);
 			});
 
 			it('should throw an error if the file is not attached', async () => {
-				await request
+				const { body } = await request
 					.post(api(`livechat/upload/${room._id}`))
 					.set(credentials)
 					.set('x-visitor-token', visitor.token)
+					.field('description', 'missing attachment')
 					.expect('Content-Type', 'application/json')
 					.expect(400);
+				expect(body).to.include({ success: false, errorType: 'error-no-file' });
 			});
 
-			it('should throw and error if file uploads are enabled but livechat file uploads are disabled', async () => {
-				await request
-					.post(api(`livechat/upload/${room._id}`))
-					.set(credentials)
-					.set('x-visitor-token', visitor.token)
-					.attach('file', fs.createReadStream(path.join(__dirname, '../../data/livechat/sample.png')))
-					.expect('Content-Type', 'application/json')
-					.expect(400);
-			});
+			const checkDisabledUploads = (fileUpload: boolean, livechatUpload: boolean) => {
+				it(`should reject uploads with FileUpload_Enabled=${fileUpload} and Livechat_fileupload_enabled=${livechatUpload}`, async (t) => {
+					t.after(async () => {
+						await updateSetting('FileUpload_Enabled', true);
+						await updateSetting('Livechat_fileupload_enabled', true);
+					});
+					await updateSetting('FileUpload_Enabled', fileUpload);
+					await updateSetting('Livechat_fileupload_enabled', livechatUpload);
+					const { body } = await request
+						.post(api(`livechat/upload/${room._id}`))
+						.set('x-visitor-token', visitor.token)
+						.attach('file', fs.createReadStream(path.join(__dirname, '../../data/livechat/sample.png')))
+						.expect(400);
+					expect(body).to.include({ success: false, reason: 'error-file-upload-disabled' });
+				});
+			};
 
-			it('should throw and error if both file uploads are disabled', async () => {
-				await updateSetting('FileUpload_Enabled', false);
-				await request
-					.post(api(`livechat/upload/${room._id}`))
-					.set(credentials)
-					.set('x-visitor-token', visitor.token)
-					.attach('file', fs.createReadStream(path.join(__dirname, '../../data/livechat/sample.png')))
-					.expect('Content-Type', 'application/json')
-					.expect(400);
-				await updateSetting('Livechat_fileupload_enabled', true);
-			});
-
-			it('should throw and error if livechat file uploads are enabled but file uploads are disabled', async () => {
-				await request
-					.post(api(`livechat/upload/${room._id}`))
-					.set(credentials)
-					.set('x-visitor-token', visitor.token)
-					.attach('file', fs.createReadStream(path.join(__dirname, '../../data/livechat/sample.png')))
-					.expect('Content-Type', 'application/json')
-					.expect(400);
-				await updateSetting('FileUpload_Enabled', true);
-			});
+			checkDisabledUploads(true, false);
+			checkDisabledUploads(false, false);
+			checkDisabledUploads(false, true);
 
 			it('should upload an image on the room if all params are valid', async () => {
 				await updateSetting('Livechat_fileupload_enabled', true);
-				await request
+				const { body } = await request
 					.post(api(`livechat/upload/${room._id}`))
 					.set(credentials)
 					.set('x-visitor-token', visitor.token)
 					.attach('file', fs.createReadStream(path.join(__dirname, '../../data/livechat/sample.png')))
 					.expect('Content-Type', 'application/json')
 					.expect(200);
+				expect(body).to.include({ success: true, rid: room._id, newRoom: false });
+				expect(body._id).to.be.a('string').and.not.empty;
+				expect(body.showConnecting).to.be.a('boolean');
+				expect(body.files).to.have.lengthOf(1);
+				expect(body.files[0]).to.include({ _id: body.file._id, name: 'sample.png', type: 'image/png' });
 			});
 
 			it('should allow visitor to download file', async () => {

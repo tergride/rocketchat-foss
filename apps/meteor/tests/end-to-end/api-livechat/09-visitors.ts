@@ -18,6 +18,7 @@ import {
 	createVisitorWithCustomData,
 	sendAgentMessage,
 	sendMessage,
+	disconnectAgents,
 } from '../../data/livechat/rooms';
 import { getRandomVisitorToken } from '../../data/livechat/users';
 import { getLivechatVisitorByToken } from '../../data/livechat/visitor';
@@ -39,6 +40,7 @@ describe('LIVECHAT - visitors', () => {
 	let visitor: ILivechatVisitor;
 
 	before((_t, done) => getCredentials(done));
+	after(disconnectAgents);
 
 	before(async () => {
 		await updateSetting('Livechat_enabled', true);
@@ -302,8 +304,6 @@ describe('LIVECHAT - visitors', () => {
 		});
 
 		describe('visitor & contact custom fields', () => {
-			let visitor: ILivechatVisitor;
-			let room: IOmnichannelRoom;
 			const cf1 = `cf1-${Date.now()}_1`;
 			const cf2 = `cf2-${Date.now()}_2`;
 			const cf3 = `cf3-${Date.now()}_3`;
@@ -445,9 +445,9 @@ describe('LIVECHAT - visitors', () => {
 				if (!room) throw new Error('Expected a livechat room');
 				await closeOmnichannelRoom(room._id);
 			});
-			it('should properly conflict a custom field when existing and overwrite is false', async () => {
-				visitor = await createVisitor();
-				room = await createLivechatRoom(visitor.token);
+			const createConflictingField = async () => {
+				const visitor = await createVisitor();
+				const room = await createLivechatRoom(visitor.token);
 
 				const { body } = await request.post(api('livechat/visitor')).send({
 					visitor: {
@@ -469,7 +469,12 @@ describe('LIVECHAT - visitors', () => {
 				});
 
 				expect(body2).to.have.property('success', true);
+				return { visitor, room };
+			};
 
+			it('should properly conflict a custom field when existing and overwrite is false', async (t) => {
+				const { room } = await createConflictingField();
+				t.after(() => closeOmnichannelRoom(room._id));
 				await request
 					.get(api(`omnichannel/contacts.get`))
 					.set(credentials)
@@ -490,6 +495,7 @@ describe('LIVECHAT - visitors', () => {
 					});
 			});
 			it('should add more conflicts to a contact custom fields', async () => {
+				const { visitor, room } = await createConflictingField();
 				const { body: body2 } = await request.post(api('livechat/visitor')).send({
 					visitor: {
 						token: visitor.token,
@@ -804,8 +810,12 @@ describe('LIVECHAT - visitors', () => {
 		});
 
 		it('should remove the rooms associated with the visitor if any', async () => {
+			await updateSetting('Livechat_Allow_collect_and_store_HTTP_header_informations', true);
 			const createdVisitor = await createVisitor();
 			const room = await createLivechatRoom(createdVisitor.token);
+			const getRoom = () => request.get(api('channels.info')).query({ roomId: room._id }).set(credentials);
+			const { body: existing } = await getRoom().expect(200);
+			expect(existing.channel._id).to.equal(room._id);
 
 			await request
 				.delete(api(`livechat/visitor/${createdVisitor.token}`))
@@ -813,7 +823,8 @@ describe('LIVECHAT - visitors', () => {
 				.expect('Content-Type', 'application/json')
 				.expect(200);
 
-			await request.get(api('livechat/room')).query({ rid: room._id }).set(credentials).expect(400);
+			const { body } = await getRoom().expect(400);
+			expect(body).to.include({ success: false, errorType: 'error-room-not-found' });
 		});
 
 		it('should remove the contact associated with the visitor if any', async () => {
@@ -845,19 +856,11 @@ describe('LIVECHAT - visitors', () => {
 				});
 		});
 
-		it('should not affect MAC count when a visitor is removed via GDPR', async () => {
+		it('should remove an active visitor via GDPR without affecting licensed MAC usage', async () => {
+			await updateSetting('Livechat_Allow_collect_and_store_HTTP_header_informations', true);
 			const { visitor, room } = await startANewLivechatRoomAndTakeIt();
-			// agent should send a message on the room
-			await request
-				.post(api('chat.sendMessage'))
-				.set(credentials)
-				.send({
-					message: {
-						rid: room._id,
-						msg: 'test',
-					},
-				});
-			const { body: currentLicense } = await getLicenseInfo(true);
+			await sendAgentMessage(room._id, 'test');
+			const currentLicense = IS_EE ? (await getLicenseInfo(true)).body : undefined;
 
 			await request
 				.delete(api(`livechat/visitor/${visitor.token}`))
@@ -865,6 +868,14 @@ describe('LIVECHAT - visitors', () => {
 				.expect('Content-Type', 'application/json')
 				.expect(200);
 
+			const { body } = await request
+				.get(api(`livechat/visitor/${visitor.token}`))
+				.set(credentials)
+				.expect(400);
+			expect(body).to.include({ success: false, errorType: 'invalid-token' });
+			if (!IS_EE) {
+				return;
+			}
 			const { body: licenseAfterGdpr } = await getLicenseInfo(true);
 
 			expect(currentLicense.license).to.have.property('limits');
@@ -880,15 +891,12 @@ describe('LIVECHAT - visitors', () => {
 			expect(limitAfterGdpr).to.be.equal(currentLimit);
 		});
 
-		it("should return a 'error-removing-visitor' error when removeGuest's result is false", async () => {
-			await request
-				.delete(api('livechat/visitor/123'))
-				.set(credentials)
-				.expect('Content-Type', 'application/json')
-				.expect(400)
-				.expect((res: Response) => {
-					expect(res.body).to.have.property('success', false);
-				});
+		it('should reject a second deletion of the same visitor', async () => {
+			const { token } = await createVisitor();
+			const remove = () => request.delete(api(`livechat/visitor/${token}`)).set(credentials);
+			await remove().expect(200);
+			const { body } = await remove().expect(400);
+			expect(body).to.include({ success: false, errorType: 'invalid-token' });
 		});
 	});
 
@@ -1638,11 +1646,11 @@ describe('LIVECHAT - visitors', () => {
 		});
 
 		it('should not save emails the agent sends', async () => {
+			const before = await getLivechatVisitorByToken(visitor.token);
 			await sendAgentMessage(room._id, 'Confirming your email is test@12345.com?', credentials);
 
 			visitor = await getLivechatVisitorByToken(visitor.token);
-			expect(visitor.visitorEmails).to.be.an('array');
-			expect(visitor.visitorEmails).to.have.lengthOf(4);
+			expect(visitor.visitorEmails).to.deep.equal(before.visitorEmails);
 		});
 
 		it('should save phone numbers matching the regex', async () => {
@@ -1674,10 +1682,10 @@ describe('LIVECHAT - visitors', () => {
 		});
 
 		it('should not save phone numbers the agent sends', async () => {
+			const before = await getLivechatVisitorByToken(visitor.token);
 			await sendAgentMessage(room._id, 'Confirming your phone number is 99999999?', credentials);
 			visitor = await getLivechatVisitorByToken(visitor.token);
-			expect(visitor.phone).to.be.an('array');
-			expect(visitor.phone).to.have.lengthOf(3);
+			expect(visitor.phone).to.deep.equal(before.phone);
 		});
 
 		it('should capture both phones & emails when sent on the same message', async () => {

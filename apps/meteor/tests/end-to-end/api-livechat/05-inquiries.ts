@@ -19,6 +19,7 @@ import {
 	makeAgentAvailable,
 	startANewLivechatRoomAndTakeIt,
 	takeInquiry,
+	disconnectAgents,
 } from '../../data/livechat/rooms';
 import {
 	removePermissionFromAllRoles,
@@ -34,11 +35,14 @@ import { IS_EE } from '../../e2e/config/constants';
 
 describe('LIVECHAT - inquiries', () => {
 	before((_t, done) => getCredentials(done));
+	after(disconnectAgents);
 
 	before(async () => {
 		await updateSetting('Livechat_enabled', true);
 		await updateSetting('Livechat_Routing_Method', 'Manual_Selection');
 		await updateEESetting('Livechat_Require_Contact_Verification', 'never');
+		await createAgent();
+		await makeAgentAvailable();
 	});
 
 	describe('livechat/inquiries.list', () => {
@@ -67,9 +71,6 @@ describe('LIVECHAT - inquiries', () => {
 		let room: IOmnichannelRoom;
 		let visitor: ILivechatVisitor;
 		before(async () => {
-			await createAgent();
-			await makeAgentAvailable();
-
 			visitor = await createVisitor();
 
 			room = await createLivechatRoom(visitor.token);
@@ -226,7 +227,7 @@ describe('LIVECHAT - inquiries', () => {
 			const roomInfo = await getLivechatRoomInfo(servedByRoom._id);
 
 			expect(roomInfo).to.have.property('servedBy').that.is.an('object');
-			expect(roomInfo.servedBy).to.have.property('_id', 'rocketchat.internal.admin.test');
+			expect(roomInfo.servedBy).to.have.property('_id', agent._id);
 		});
 	});
 

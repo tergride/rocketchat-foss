@@ -17,6 +17,8 @@ import {
 	deleteVisitor,
 	fetchInquiry,
 	startANewLivechatRoomAndTakeIt,
+	disconnectAgents,
+	makeAgentAvailable,
 } from '../../data/livechat/rooms';
 import { createAnOnlineAgent, removeAgent } from '../../data/livechat/users';
 import { removePermissionFromAllRoles, restorePermissionToRoles, updatePermission, updateSetting } from '../../data/permissions.helper';
@@ -30,14 +32,17 @@ describe('LIVECHAT - contacts', () => {
 	let agentUser: IUser;
 	let livechatAgent: ILivechatAgent;
 	before((_t, done) => getCredentials(done));
+	after(disconnectAgents);
 
 	before(async () => {
 		await updateSetting('Livechat_enabled', true);
 		agentUser = await createUser();
 		livechatAgent = await createAgent(agentUser.username);
+		await makeAgentAvailable(await login(agentUser.username, password));
 	});
 
 	after(async () => {
+		await closeOpenRoomsServedBy(livechatAgent._id);
 		await removeAgent(livechatAgent._id);
 		await deleteUser(agentUser);
 		await restorePermissionToRoles('create-livechat-contact');
@@ -735,7 +740,7 @@ describe('LIVECHAT - contacts', () => {
 				});
 			contactId = body.contactId;
 
-			await request.get(api('livechat/room')).query({ token: visitor.token });
+			await createLivechatRoom(visitor.token);
 
 			await createCustomField({
 				field: 'cf1',
@@ -1081,7 +1086,7 @@ describe('LIVECHAT - contacts', () => {
 				expect(res.body.contact.channels.length).to.be.equal(1);
 
 				await closeOmnichannelRoom(room._id);
-				await request.get(api('livechat/room')).query({ token: visitor.token });
+				await createLivechatRoom(visitor.token);
 
 				const secondResponse = await request.get(api(`omnichannel/contacts.get`)).set(credentials).query({ contactId: room.contactId });
 

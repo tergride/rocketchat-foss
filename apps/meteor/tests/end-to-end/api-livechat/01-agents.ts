@@ -22,6 +22,7 @@ import {
 	moveBackToQueue,
 	closeOmnichannelRoom,
 	deleteVisitor,
+	disconnectAgents,
 } from '../../data/livechat/rooms';
 import {
 	removePermissionFromAllRoles,
@@ -41,6 +42,7 @@ describe('LIVECHAT - Agents', () => {
 	let agent2: { user: IUser; credentials: Credentials };
 
 	before((_t, done) => getCredentials(done));
+	after(disconnectAgents);
 
 	before(async () => {
 		await updateSetting('Livechat_enabled', true);

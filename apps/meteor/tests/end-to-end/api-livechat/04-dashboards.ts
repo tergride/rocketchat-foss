@@ -19,6 +19,7 @@ import {
 	sendAgentMessage,
 	sendMessage,
 	startANewLivechatRoomAndTakeIt,
+	disconnectAgents,
 } from '../../data/livechat/rooms';
 import { createAnOnlineAgent, createBotAgent } from '../../data/livechat/users';
 import { sleep } from '../../data/livechat/utils';
@@ -30,6 +31,7 @@ describe('LIVECHAT - dashboards', () => {
 	// This test is expected to take more time since we're simulating real time conversations to verify analytics
 
 	before((_t, done) => getCredentials(done), { timeout: 60000 });
+	after(disconnectAgents);
 
 	before(
 		async () => {
@@ -573,6 +575,14 @@ describe('LIVECHAT - dashboards', () => {
 					expect(res.body).to.have.property('available');
 				});
 		});
+		it('should return zero counters when no agent belongs to the department', async () => {
+			const { body } = await request
+				.get(api('livechat/analytics/dashboards/charts/agents-status'))
+				.set(credentials)
+				.query({ departmentId: Random.id() })
+				.expect(200);
+			expect(body).to.deep.include({ success: true, offline: 0, away: 0, busy: 0, available: 0 });
+		});
 		(IS_EE ? it : it.skip)('should return data with correct values', { timeout: 60000 }, async () => {
 			const start = moment().subtract(1, 'days').toISOString();
 			const end = moment().toISOString();
@@ -1039,7 +1049,7 @@ describe('LIVECHAT - dashboards', () => {
 			expect(result.body).to.have.property('head');
 			expect(result.body).to.have.property('data');
 			expect(result.body.data).to.be.an('array');
-			expect(result.body.data).to.not.deep.include({ name: agent.user.username });
+			expect(result.body.data.map(({ name }: { name: string }) => name)).not.to.include(agent.user.username);
 		});
 
 		it("should not consider system messages in agents' first response time metric", { timeout: 60000 }, async () => {
@@ -1241,7 +1251,7 @@ describe('LIVECHAT - dashboards', () => {
 			expect(result.body).to.have.property('head');
 			expect(result.body).to.have.property('data');
 			expect(result.body.data).to.be.an('array');
-			expect(result.body.data).to.not.deep.include({ name: agent.user.username });
+			expect(result.body.data.map(({ name }: { name: string }) => name)).not.to.include(agent.user.username);
 		});
 
 		it("should not consider system messages in agents' best response time metric", { timeout: 60000 }, async () => {

@@ -21,6 +21,9 @@ import {
 	sendMessage,
 	deleteVisitor,
 	createDepartment,
+	disconnectAgents,
+	makeAgentAvailable,
+	createAgent,
 } from '../../data/livechat/rooms';
 import { createBotAgent, getRandomVisitorToken } from '../../data/livechat/users';
 import type { WithRequiredProperty } from '../../data/livechat/utils';
@@ -30,7 +33,11 @@ import { IS_EE } from '../../e2e/config/constants';
 
 describe('LIVECHAT - Utils', () => {
 	before((_t, done) => getCredentials(done));
+	after(disconnectAgents);
 	before(async () => {
+		await updateSetting('Livechat_enabled', true);
+		await createAgent();
+		await makeAgentAvailable();
 		await updateSetting('Omnichannel_enable_department_removal', true);
 	});
 
@@ -132,7 +139,7 @@ describe('LIVECHAT - Utils', () => {
 			expect(body.config).to.have.property('settings');
 			expect(body.config).to.have.property('departments').that.is.an('array');
 		});
-		it('should have custom fields data', async () => {
+		it('should store custom fields and only include them in the widget config with the extended configuration', async (t) => {
 			const customFieldName = `new_custom_field_${Date.now()}`;
 			await createCustomField({
 				searchable: true,
@@ -147,16 +154,26 @@ describe('LIVECHAT - Utils', () => {
 				options: '',
 			});
 
-			const { body } = await request.get(api('livechat/config')).set(credentials);
+			t.after(async () => {
+				await deleteCustomField(customFieldName);
+			});
+			const { body: saved } = await request
+				.get(api(`livechat/custom-fields/${customFieldName}`))
+				.set(credentials)
+				.expect(200);
+			expect(saved.customField).to.include({ _id: customFieldName, label: customFieldName, public: true });
 
-			expect(body).to.have.property('config');
+			const { body } = await request.get(api('livechat/config')).set(credentials).expect(200);
+			expect(body.config.enabled).to.be.true;
+			if (!IS_EE) {
+				expect(body.config).not.to.have.property('customFields');
+				return;
+			}
 			expect(body.config).to.have.property('customFields').that.is.an('array');
 			expect(body.config.customFields).to.have.length.greaterThan(0);
-			const customField = body.config.customFields.find((field: any) => field._id === customFieldName);
+			const customField = body.config.customFields.find((field: { _id: string }) => field._id === customFieldName);
 			expect(customField).to.be.an('object');
 			expect(customField).to.have.property('label', customFieldName);
-
-			await deleteCustomField(customFieldName);
 		});
 		(IS_EE ? it : it.skip)('should return online as true if there is at least one agent online', async () => {
 			const { department } = await createDepartmentWithAnOnlineAgent();

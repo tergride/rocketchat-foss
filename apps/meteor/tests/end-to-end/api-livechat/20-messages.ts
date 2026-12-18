@@ -14,14 +14,16 @@ import {
 	makeAgentAvailable,
 	uploadFile,
 	closeOmnichannelRoom,
+	disconnectAgents,
 } from '../../data/livechat/rooms';
 import { removeAgent } from '../../data/livechat/users';
-import { updateEESetting, updateSetting } from '../../data/permissions.helper';
+import { getSettingValueById, updateEESetting, updateSetting } from '../../data/permissions.helper';
 import { createRoom, deleteRoom } from '../../data/rooms.helper';
 
 describe('LIVECHAT - messages', () => {
 	let agent: ILivechatAgent;
 	before((_t, done) => getCredentials(done));
+	after(disconnectAgents);
 
 	before(async () => {
 		await updateSetting('Livechat_enabled', true);
@@ -34,17 +36,18 @@ describe('LIVECHAT - messages', () => {
 	after(() => Promise.all([updateSetting('Livechat_Routing_Method', 'Auto_Selection'), removeAgent(agent._id)]));
 
 	describe('Quote message feature for visitors', () => {
-		it('it should verify if visitor can quote message', async () => {
+		it('should allow a visitor to quote an agent message', async (t) => {
 			const {
 				room: { _id: roomId },
 				visitor: { token },
 			} = await startANewLivechatRoomAndTakeIt();
 
+			t.after(() => closeOmnichannelRoom(roomId));
 			await sendMessage(roomId, 'Hello from visitor', token);
 			const agentMsgSentence = faker.lorem.sentence();
 			const agentMsg = await sendAgentMessage(roomId, agentMsgSentence);
 
-			const siteUrl = process.env.SITE_URL || process.env.TEST_API_URL || 'http://localhost:3000';
+			const siteUrl = await getSettingValueById('Site_Url');
 
 			const msgLink = `${siteUrl}/live/${roomId}?msg=${agentMsg._id}`;
 			const quotedMsgSentence = faker.lorem.sentence();
@@ -64,12 +67,13 @@ describe('LIVECHAT - messages', () => {
 			}
 		});
 
-		it('should verify if visitor is receiving a message with a image attachment', async () => {
+		it('should return the uploaded image in the visitor message', async (t) => {
 			const {
 				room: { _id: roomId },
 				visitor: { token },
 			} = await startANewLivechatRoomAndTakeIt();
 
+			t.after(() => closeOmnichannelRoom(roomId));
 			const imgMessage = await uploadFile(roomId, token);
 
 			expect(imgMessage).to.have.property('files').that.is.an('array');
@@ -90,14 +94,14 @@ describe('LIVECHAT - messages', () => {
 			visitor = data.visitor;
 			room = data.room;
 
-			const response = await createRoom({ type: 'p', name: `private-room-${Math.random()}` } as any);
+			const response = await createRoom({ type: 'p', name: `private-room-${Math.random()}` });
 			privateRoom = response.body.group;
 		});
 
 		after(() => Promise.all([closeOmnichannelRoom(room._id), deleteRoom({ roomId: privateRoom._id, type: 'p' })]));
 
 		it('should not allow fetching arbitrary messages from another channel', async () => {
-			const response = await sendSimpleMessage({ roomId: privateRoom._id } as any);
+			const response = await sendSimpleMessage({ roomId: privateRoom._id });
 			const { message } = response.body;
 
 			await request

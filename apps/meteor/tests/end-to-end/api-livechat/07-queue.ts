@@ -21,6 +21,7 @@ import {
 	startANewLivechatRoomAndTakeIt,
 	fetchInquiry,
 	takeInquiry,
+	disconnectAgents,
 } from '../../data/livechat/rooms';
 import { createAnOnlineAgent, updateLivechatSettingsForUser } from '../../data/livechat/users';
 import { sleep } from '../../data/livechat/utils';
@@ -54,6 +55,7 @@ const cleanupRooms = async () => {
 
 describe('LIVECHAT - Queue', () => {
 	before((_t, done) => getCredentials(done));
+	after(disconnectAgents);
 
 	before(async () =>
 		Promise.all([

@@ -24,7 +24,8 @@ export const License = {
 	onInvalidateLicense: noEvents,
 	onValidateLicense: noEvents,
 	onLimitReached: noEvents,
-	shouldPreventAction: async (..._args: unknown[]) => true,
+	// Community workspaces have no monthly active contacts limit.
+	shouldPreventAction: async (limit: string, _amount?: number) => limit !== 'monthlyActiveContacts',
 };
 export const applyLicense = (..._args: unknown[]) => unavailable();
 export class DuplicatedLicenseError extends Error {}

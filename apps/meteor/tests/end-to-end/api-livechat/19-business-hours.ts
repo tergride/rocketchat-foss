@@ -8,7 +8,7 @@ import { expect } from 'chai';
 import { sleep } from '../../../lib/utils/sleep';
 import { getCredentials, api, request, credentials } from '../../data/api-data';
 import { getDefaultBusinessHour, saveBusinessHour, openOrCloseBusinessHour, getWorkHours } from '../../data/livechat/businessHours';
-import { createAgent, createManager, makeAgentAvailable } from '../../data/livechat/rooms';
+import { createAgent, createManager, disconnectAgents, makeAgentAvailable } from '../../data/livechat/rooms';
 import { removeAgent } from '../../data/livechat/users';
 import { removePermissionFromAllRoles, restorePermissionToRoles, updateSetting, updateEESetting } from '../../data/permissions.helper';
 import { connectPresence } from '../../data/presence.helper';
@@ -19,6 +19,7 @@ import { setUserActiveStatus, createUser, deleteUser, getMe, getUserByUsername, 
 
 describe('LIVECHAT - business hours', () => {
 	before((_t, done) => getCredentials(done));
+	after(disconnectAgents);
 
 	before(async () => {
 		await updateSetting('Livechat_enabled', true);
@@ -72,7 +73,7 @@ describe('LIVECHAT - business hours', () => {
 		it('should not allow a user to be available if BH are closed', async () => {
 			await saveBusinessHour(defaultBusinessHour, [{ day: 'Monday', open: true, start: '00:00', finish: '00:01' }], 'America/Sao_Paulo');
 
-			const { body } = await makeAgentAvailable(credentials);
+			const { body } = await request.post(api('livechat/agent.status')).set(credentials).send({ status: 'available' }).expect(400);
 
 			expect(body).to.have.property('success', false);
 			expect(body.error).to.be.equal('error-business-hours-are-closed');

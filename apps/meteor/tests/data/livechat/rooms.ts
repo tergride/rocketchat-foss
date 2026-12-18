@@ -1,3 +1,5 @@
+import { after } from 'node:test';
+
 import { faker } from '@faker-js/faker';
 import type { Credentials } from '@rocket.chat/api-client';
 import type {
@@ -8,11 +10,13 @@ import type {
 	IMessage,
 	IOmnichannelRoom,
 } from '@rocket.chat/core-typings';
+import { expect } from 'chai';
 import type { Response } from 'supertest';
 
 import { api, credentials, request } from '../api-data';
 import { imgURL } from '../interactions';
 import { getSettingValueById, restorePermissionToRoles, updateSetting } from '../permissions.helper';
+import { openPresence } from '../presence.helper';
 import { adminUsername } from '../user';
 import { getRandomVisitorToken } from './users';
 import type { DummyResponse } from './utils';
@@ -290,21 +294,32 @@ export const switchLivechatStatus = async (status: 'available' | 'not-available'
 		.expect(200);
 };
 
-export const makeAgentAvailable = async (overrideCredentials?: Credentials): Promise<Response> => {
+const agentConnections = new Map<string, WebSocket>();
+
+export const disconnectAgents = (): void => {
+	for (const socket of agentConnections.values()) {
+		socket.close();
+	}
+	agentConnections.clear();
+};
+
+after(disconnectAgents);
+
+export const makeAgentAvailable = async (agent: Credentials = credentials): Promise<Response> => {
 	await restorePermissionToRoles('view-l-room');
-	await request
-		.post(api('users.setStatus'))
-		.set(overrideCredentials || credentials)
-		.send({
-			message: '',
-			status: 'online',
-		});
+	await request.post(api('users.setStatus')).set(agent).send({ message: '', status: 'online' }).expect(200);
+	const id = agent['X-User-Id'];
+	if (agentConnections.get(id)?.readyState !== WebSocket.OPEN) {
+		agentConnections.set(id, await openPresence(agent));
+	}
 
 	return request
 		.post(api('livechat/agent.status'))
-		.set(overrideCredentials || credentials)
-		.send({
-			status: 'available',
+		.set(agent)
+		.send({ status: 'available' })
+		.expect(200)
+		.expect(({ body }) => {
+			expect(body).to.include({ success: true, status: 'available' });
 		});
 };
 
@@ -323,70 +338,45 @@ export const makeAgentUnavailable = async (overrideCredentials?: Credentials): P
 		.expect(200);
 };
 
-export const getLivechatRoomInfo = (roomId: string): Promise<IOmnichannelRoom> => {
-	return new Promise((resolve /* , reject*/) => {
-		void request
-			.get(api('channels.info'))
-			.set(credentials)
-			.query({
-				roomId,
-			})
-			.end((_err: Error, res: DummyResponse<IOmnichannelRoom>) => {
-				resolve(res.body.channel);
-			});
-	});
+export const getLivechatRoomInfo = async (roomId: string): Promise<IOmnichannelRoom> => {
+	const { body } = await request.get(api('channels.info')).set(credentials).query({ roomId }).expect(200);
+	expect(body.channel._id).to.equal(roomId);
+	return body.channel;
 };
 
-/**
- * @summary Sends message as visitor
- */
-export const sendMessage = (roomId: string, message: string, visitorToken: string): Promise<IMessage> => {
-	return new Promise((resolve, reject) => {
-		void request
-			.post(api('livechat/message'))
-			.set(credentials)
-			.send({
-				rid: roomId,
-				msg: message,
-				token: visitorToken,
-			})
-			.end((err: Error, res: DummyResponse<IMessage>) => {
-				if (err) {
-					return reject(err);
-				}
-				resolve(res.body.message);
-			});
-	});
+export const sendMessage = async (roomId: string, message: string, visitorToken: string): Promise<IMessage> => {
+	const { body } = await request
+		.post(api('livechat/message'))
+		.set(credentials)
+		.send({ rid: roomId, msg: message, token: visitorToken })
+		.expect(200);
+	expect(body.success).to.equal(true);
+	expect(body.message.rid).to.equal(roomId);
+	expect(body.message._id).to.be.a('string').with.lengthOf.greaterThan(0);
+	return body.message;
 };
 
-export const uploadFile = (roomId: string, visitorToken: string): Promise<IMessage> => {
-	return new Promise((resolve, reject) => {
-		void request
-			.post(api(`livechat/upload/${roomId}`))
-			.set({ 'x-visitor-token': visitorToken, ...credentials })
-			.attach('file', imgURL)
-			.end((err: Error, res: DummyResponse<IMessage>) => {
-				if (err) {
-					return reject(err);
-				}
-				resolve(res.body as unknown as IMessage);
-			});
-	});
+export const uploadFile = async (roomId: string, visitorToken: string): Promise<IMessage> => {
+	const { body } = await request
+		.post(api(`livechat/upload/${roomId}`))
+		.set('x-visitor-token', visitorToken)
+		.attach('file', imgURL)
+		.expect(200);
+	expect(body).to.include({ success: true, rid: roomId });
+	return body;
 };
 
-export const sendAgentMessage = (roomId: string, msg?: string, userCredentials: Credentials = credentials): Promise<IMessage> => {
-	return new Promise((resolve, reject) => {
-		void request
-			.post(api('chat.sendMessage'))
-			.set(userCredentials)
-			.send({ message: { rid: roomId, msg: msg || faker.lorem.sentence() } })
-			.end((err: Error, res: any) => {
-				if (err) {
-					return reject(err);
-				}
-				resolve(res.body.message);
-			});
-	});
+export const sendAgentMessage = async (roomId: string, msg?: string, userCredentials: Credentials = credentials): Promise<IMessage> => {
+	const { body } = await request
+		.post(api('chat.sendMessage'))
+		.set(userCredentials)
+		.send({ message: { rid: roomId, msg: msg || faker.lorem.sentence() } })
+		.expect(200);
+	expect(body.success).to.equal(true);
+	expect(body.message._id).to.be.a('string').with.lengthOf.greaterThan(0);
+	expect(body.message.rid).to.equal(roomId);
+	expect(body.message.u._id).to.equal(userCredentials['X-User-Id']);
+	return body.message;
 };
 
 export const fetchMessages = (roomId: string, visitorToken: string): Promise<IMessage[]> => {
@@ -466,29 +456,25 @@ export const startANewLivechatRoomAndTakeIt = async ({
 	agent?: Credentials;
 } = {}): Promise<{ room: IOmnichannelRoom; visitor: ILivechatVisitor }> => {
 	const currentRoutingMethod = await getSettingValueById('Livechat_Routing_Method');
-	const routingMethodChanged = false;
-	if (currentRoutingMethod !== 'Manual_Selection') {
-		await updateSetting('Livechat_Routing_Method', 'Manual_Selection');
+	const routingMethodChanged = currentRoutingMethod !== 'Manual_Selection';
+	try {
+		if (routingMethodChanged) {
+			await updateSetting('Livechat_Routing_Method', 'Manual_Selection');
+			await sleep(1000);
+		}
 
-		// wait for routing algorithm to stop
-		await sleep(1000);
+		const visitor = await createVisitor(departmentId);
+		const room = await createLivechatRoom(visitor.token);
+		const inquiry = await fetchInquiry(room._id);
+		await takeInquiry(inquiry._id, agent);
+		await sendMessage(room._id, 'test message', visitor.token);
+		return { room, visitor };
+	} finally {
+		if (routingMethodChanged) {
+			await updateSetting('Livechat_Routing_Method', currentRoutingMethod);
+			await sleep(1000);
+		}
 	}
-
-	const visitor = await createVisitor(departmentId);
-	const room = await createLivechatRoom(visitor.token);
-	const { _id: roomId } = room;
-	const inq = await fetchInquiry(roomId);
-	await takeInquiry(inq._id, agent);
-	await sendMessage(roomId, 'test message', visitor.token);
-
-	if (routingMethodChanged) {
-		await updateSetting('Livechat_Routing_Method', currentRoutingMethod);
-
-		// wait for routing algorithm to start
-		await sleep(1000);
-	}
-
-	return { room, visitor };
 };
 
 export const placeRoomOnHold = async (roomId: string): Promise<void> => {

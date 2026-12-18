@@ -15,6 +15,7 @@ import {
 	createVisitor,
 	createLivechatRoom,
 	getLivechatRoomInfo,
+	disconnectAgents,
 } from '../../data/livechat/rooms';
 import { restorePermissionToRoles, updateEESetting, updatePermission, updateSetting } from '../../data/permissions.helper';
 import { password } from '../../data/user';
@@ -24,6 +25,7 @@ import { IS_EE } from '../../e2e/config/constants';
 
 (IS_EE ? describe.skip : describe)('LIVECHAT - Departments[CE]', () => {
 	before((_t, done) => getCredentials(done));
+	after(disconnectAgents);
 
 	before(async () => {
 		await updateSetting('Livechat_enabled', true);

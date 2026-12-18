@@ -9,11 +9,24 @@ import { retry } from './retry';
 import { withTimeout } from './utils';
 
 export async function connectPresence(t: TestContext, credentials: Credentials): Promise<void> {
+	const socket = await openPresence(credentials);
+	t.after(() => socket.close());
+}
+
+export async function openPresence(credentials: Credentials): Promise<WebSocket> {
 	const url = new URL('/websocket', apiUrl);
 	url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
 	const socket = new WebSocket(url);
-	t.after(() => socket.close());
+	try {
+		await loginPresence(socket, credentials);
+		return socket;
+	} catch (error) {
+		socket.close();
+		throw error;
+	}
+}
 
+async function loginPresence(socket: WebSocket, credentials: Credentials): Promise<void> {
 	await withTimeout(
 		(signal) =>
 			new Promise<void>((resolve, reject) => {

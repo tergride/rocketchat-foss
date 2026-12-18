@@ -1,3 +1,5 @@
+import { once } from 'node:events';
+import { createServer } from 'node:http';
 import { after, before, describe, it } from 'node:test';
 
 import type { Credentials } from '@rocket.chat/api-client';
@@ -13,19 +15,24 @@ import {
 	deleteVisitor,
 	getLivechatRoomInfo,
 	startANewLivechatRoomAndTakeIt,
+	disconnectAgents,
+	makeAgentAvailable,
 } from '../../data/livechat/rooms';
-import { sleep } from '../../data/livechat/utils';
 import { getLivechatVisitorByToken } from '../../data/livechat/visitor';
-import { updatePermission, updateSetting } from '../../data/permissions.helper';
+import { getSettingValueById, updatePermission, updateSetting } from '../../data/permissions.helper';
+import { retry } from '../../data/retry';
 import { password } from '../../data/user';
 import type { TestUser } from '../../data/users.helper';
 import { createUser, deleteUser, login } from '../../data/users.helper';
 
 describe('LIVECHAT - Integrations', () => {
 	before((_t, done) => getCredentials(done));
+	after(disconnectAgents);
 
 	before(async () => {
 		await updateSetting('Livechat_enabled', true);
+		await createAgent();
+		await makeAgentAvailable();
 	});
 
 	describe('livechat/integrations.settings', () => {
@@ -73,9 +80,12 @@ describe('LIVECHAT - Integrations', () => {
 		});
 
 		after(async () => {
-			await closeOmnichannelRoom(smsRoom);
-
-			await deleteVisitor(smsVisitor.token);
+			if (smsRoom) {
+				await closeOmnichannelRoom(smsRoom);
+			}
+			if (smsVisitor) {
+				await deleteVisitor(smsVisitor.token);
+			}
 
 			await updateSetting('SMS_Default_Omnichannel_Department', '');
 			await updateSetting('SMS_Service', 'twilio');
@@ -139,7 +149,50 @@ describe('LIVECHAT - Integrations', () => {
 	});
 
 	describe('Livechat - Webhooks', () => {
-		const webhookUrl = process.env.WEBHOOK_TEST_URL || 'https://httpbin.org';
+		let webhookUrl = process.env.WEBHOOK_TEST_URL;
+		const received: string[] = [];
+		const server = createServer((req, res) => {
+			if (req.method !== 'POST' || !req.url || !['/status/200', '/status/400', '/anything'].includes(req.url)) {
+				res.writeHead(404).end();
+				return;
+			}
+			const path = req.url;
+			let payload = '';
+			req.setEncoding('utf8');
+			req.on('data', (chunk) => {
+				payload += chunk;
+			});
+			req.on('end', () => {
+				received.push(path);
+				if (path === '/anything') {
+					const { type } = JSON.parse(payload);
+					res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ json: { type } }));
+					return;
+				}
+				res.writeHead(path === '/status/200' ? 200 : 400).end();
+			});
+		});
+
+		before(async () => {
+			if (webhookUrl) {
+				return;
+			}
+			const host = process.env.WEBHOOK_TEST_HOST || '127.0.0.1';
+			server.listen(0, host);
+			await once(server, 'listening');
+			const address = server.address();
+			if (!address || typeof address === 'string') {
+				throw new Error('Missing webhook listener address');
+			}
+			webhookUrl = `http://${host}:${address.port}`;
+		});
+
+		after(async () => {
+			if (server.listening) {
+				server.close();
+				await once(server, 'close');
+			}
+		});
 
 		describe('livechat/webhook.test', () => {
 			it('should fail when user doesnt have view-livechat-webhooks permission', async () => {
@@ -160,7 +213,11 @@ describe('LIVECHAT - Integrations', () => {
 			});
 			it('should fail if webhook test went bad', async () => {
 				await updateSetting('Livechat_webhookUrl', `${webhookUrl}/status/400`);
-				await request.post(api('livechat/webhook.test')).set(credentials).expect(400);
+				const { body } = await request.post(api('livechat/webhook.test')).set(credentials).expect(400);
+				expect(body.error).to.equal('error-invalid-webhook-response');
+				if (server.listening) {
+					expect(received).to.include('/status/400');
+				}
 			});
 		});
 
@@ -168,10 +225,20 @@ describe('LIVECHAT - Integrations', () => {
 			const visitorsToDelete: ILivechatVisitor[] = [];
 			const roomsToClose: IOmnichannelRoom[] = [];
 
+			const expectNotification = (roomId: string, type: string) =>
+				retry(
+					'wait for the webhook response to be saved on the room',
+					async () => {
+						const { crmData } = await getLivechatRoomInfo(roomId);
+						expect(crmData).to.be.a('string');
+						expect(JSON.parse(crmData as string)).to.have.nested.property('json.type', type);
+					},
+					{ retries: 30, delayMs: 100 },
+				);
+
 			before(async () => {
 				await updateSetting('Livechat_webhookUrl', `${webhookUrl}/anything`);
 				await updateSetting('Livechat_Routing_Method', 'Manual_Selection');
-				await createAgent();
 			});
 			after(async () => {
 				await Promise.allSettled(roomsToClose.map((room) => closeOmnichannelRoom(room._id)));
@@ -190,14 +257,7 @@ describe('LIVECHAT - Integrations', () => {
 				const { room, visitor } = await startANewLivechatRoomAndTakeIt();
 				roomsToClose.push(room);
 				visitorsToDelete.push(visitor);
-				await sleep(1000);
-
-				const roomInfo = await getLivechatRoomInfo(room._id);
-
-				expect(roomInfo.crmData).to.be.an('string');
-				expect(JSON.parse(roomInfo.crmData as string))
-					.to.have.property('json')
-					.that.has.property('type', 'LivechatSessionStart');
+				await expectNotification(room._id, 'LivechatSessionStart');
 				await updateSetting('Livechat_webhook_on_start', false);
 			});
 			it('should send a notification on chat taken', async () => {
@@ -206,52 +266,28 @@ describe('LIVECHAT - Integrations', () => {
 				const { room, visitor } = await startANewLivechatRoomAndTakeIt();
 				roomsToClose.push(room);
 				visitorsToDelete.push(visitor);
-				await sleep(1000);
-
-				const roomInfo = await getLivechatRoomInfo(room._id);
-
-				expect(roomInfo.crmData).to.be.an('string');
-				expect(JSON.parse(roomInfo.crmData as string))
-					.to.have.property('json')
-					.that.has.property('type', 'LivechatSessionTaken');
+				await expectNotification(room._id, 'LivechatSessionTaken');
 				await updateSetting('Livechat_webhook_on_chat_taken', false);
 			});
-			let queuedRoom: IOmnichannelRoom;
-			let queuedVisitor: ILivechatVisitor;
 			it('should send a notification on chat queued', async () => {
 				await updateSetting('Livechat_webhook_on_chat_queued', true);
 
-				queuedVisitor = await createVisitor();
-				queuedRoom = await createLivechatRoom(queuedVisitor.token);
+				const queuedVisitor = await createVisitor();
+				const queuedRoom = await createLivechatRoom(queuedVisitor.token);
 				roomsToClose.push(queuedRoom);
 				visitorsToDelete.push(queuedVisitor);
-				await sleep(1000);
-
-				const roomInfo = await getLivechatRoomInfo(queuedRoom._id);
-
-				expect(roomInfo.crmData).to.be.an('string');
-				expect(JSON.parse(roomInfo.crmData as string))
-					.to.have.property('json')
-					.that.has.property('type', 'LivechatSessionQueued');
+				await expectNotification(queuedRoom._id, 'LivechatSessionQueued');
 				await updateSetting('Livechat_webhook_on_chat_queued', false);
 			});
 			it('should send a notification on chat close', async () => {
+				const queuedVisitor = await createVisitor();
+				visitorsToDelete.push(queuedVisitor);
+				const queuedRoom = await createLivechatRoom(queuedVisitor.token);
 				await updateSetting('Livechat_webhook_on_close', true);
 
 				await closeOmnichannelRoom(queuedRoom._id);
-				const idx = roomsToClose.indexOf(queuedRoom);
-				if (idx > -1) {
-					roomsToClose.splice(idx, 1);
-				}
 
-				await sleep(1000);
-
-				const roomInfo = await getLivechatRoomInfo(queuedRoom._id);
-
-				expect(roomInfo.crmData).to.be.an('string');
-				expect(JSON.parse(roomInfo.crmData as string))
-					.to.have.property('json')
-					.that.has.property('type', 'LivechatSession');
+				await expectNotification(queuedRoom._id, 'LivechatSession');
 				await updateSetting('Livechat_webhook_on_close', false);
 			});
 		});
@@ -279,16 +315,18 @@ describe('LIVECHAT - Integrations', () => {
 					.expect(200);
 				expect(response.body).to.have.property('success', true);
 			});
-			it('should fail if a wrong type is provided', async () => {
+			it('should reject a webhook URL that cannot be coerced to a string', async () => {
+				const previous = await getSettingValueById('Livechat_webhookUrl');
 				const response = await request
 					.post(api('omnichannel/integrations'))
 					.set(credentials)
 					.send({
-						LivechatWebhookUrl: 8000,
+						LivechatWebhookUrl: { port: 8000 },
 					})
 					.expect('Content-Type', 'application/json')
-					.expect(200);
-				expect(response.body).to.have.property('success', true);
+					.expect(400);
+				expect(response.body).to.include({ success: false, errorType: 'error-invalid-params' });
+				expect(await getSettingValueById('Livechat_webhookUrl')).to.equal(previous);
 			});
 			it('should fail if a wrong setting is provided', async () => {
 				const response = await request

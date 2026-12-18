@@ -9,7 +9,8 @@ import { MultipartUploadHandler } from '../../lib/MultipartUploadHandler';
 
 API.v1.addRoute('livechat/upload/:rid', {
 	async post() {
-		if (!this.request.headers.get('x-visitor-token')) {
+		const visitorToken = this.request.headers.get('x-visitor-token');
+		if (!visitorToken) {
 			return API.v1.forbidden();
 		}
 
@@ -21,14 +22,13 @@ API.v1.addRoute('livechat/upload/:rid', {
 			});
 		}
 
-		const visitorToken = this.request.headers.get('x-visitor-token');
-		const visitor = await LivechatVisitors.getVisitorByToken(visitorToken as string, {});
+		const visitor = await LivechatVisitors.getVisitorByToken(visitorToken, {});
 
 		if (!visitor) {
 			return API.v1.forbidden();
 		}
 
-		const room = await LivechatRooms.findOneOpenByRoomIdAndVisitorToken(this.urlParams.rid, visitorToken as string);
+		const room = await LivechatRooms.findOneOpenByRoomIdAndVisitorToken(this.urlParams.rid, visitorToken);
 		if (!room) {
 			return API.v1.forbidden();
 		}
@@ -70,6 +70,7 @@ API.v1.addRoute('livechat/upload/:rid', {
 		uploadedFile.description = fields.description;
 
 		delete fields.description;
-		return API.v1.success(await sendFileLivechatMessage({ roomId: this.urlParams.rid, visitorToken, file: uploadedFile, msgData: fields }));
+		const message = await sendFileLivechatMessage({ roomId: this.urlParams.rid, visitorToken, file: uploadedFile, msgData: fields });
+		return message ? API.v1.success(message) : API.v1.forbidden();
 	},
 });

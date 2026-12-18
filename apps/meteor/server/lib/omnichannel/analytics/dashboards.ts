@@ -312,7 +312,7 @@ const findAllChatMetricsByAgentAsync = async ({
 };
 
 const findAllAgentsStatusAsync = async ({ departmentId = undefined }: { departmentId?: string }) =>
-	(await Users.countAllAgentsStatus({ departmentId }))[0];
+	(await Users.countAllAgentsStatus({ departmentId }))[0] ?? { offline: 0, away: 0, busy: 0, available: 0 };
 
 const findAllChatMetricsByDepartmentAsync = async ({
 	start,
