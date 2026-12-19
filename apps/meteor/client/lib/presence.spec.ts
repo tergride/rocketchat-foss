@@ -2,7 +2,8 @@ import { UserStatus } from '@rocket.chat/core-typings';
 
 import { Presence } from './presence';
 
-const mockSubscribe = jest.fn();
+const mockOnStop = jest.fn();
+const mockSubscribe = jest.fn((..._args: unknown[]) => ({ onStop: mockOnStop }));
 
 jest.mock('meteor/meteor', () => ({
 	DDPCommon: {
@@ -139,6 +140,38 @@ describe('Presence resync', () => {
 		await jest.advanceTimersByTimeAsync(500);
 
 		expect(mockSubscribe).toHaveBeenLastCalledWith('stream-user-presence', '', { added: ['user1'] });
+	});
+
+	it('refreshes current statuses after throttling without replaying a stale watch list', async () => {
+		respondWith({ user1: UserStatus.ONLINE, user2: UserStatus.ONLINE });
+		const listener = jest.fn();
+		presence.listen('user1', listener);
+		presence.listen('user2', jest.fn());
+		await jest.advanceTimersByTimeAsync(500);
+		mockOnStop.mock.calls[0][0]({ error: 'too-many-requests', details: { timeToReset: 10_000 } });
+		presence.stop('user1', listener);
+		presence.listen('user3', jest.fn());
+		respondWith({ user2: UserStatus.AWAY, user3: UserStatus.BUSY });
+		await jest.advanceTimersByTimeAsync(10_000);
+		expect(mockSubscribe).toHaveBeenCalledTimes(1);
+		await jest.advanceTimersByTimeAsync(600);
+		expect(mockSubscribe).toHaveBeenCalledTimes(2);
+		expect(mockSubscribe).toHaveBeenLastCalledWith('stream-user-presence', '', { added: ['user2', 'user3'], removed: ['user1'] });
+		expect(presence.store.get('user2')?.status).toBe(UserStatus.AWAY);
+		expect(presence.store.get('user3')?.status).toBe(UserStatus.BUSY);
+		expect(presence.store.has('user1')).toBe(false);
+	});
+
+	it('does not replay a successful incremental command or an obsolete failure after resync', async () => {
+		respondWith({});
+		presence.listen('user1', jest.fn());
+		await jest.advanceTimersByTimeAsync(500);
+		presence.resync();
+		await jest.advanceTimersByTimeAsync(500);
+		mockOnStop.mock.calls[0][0]({ error: 'too-many-requests', details: { timeToReset: 2000 } });
+		mockOnStop.mock.calls[1][0](new Error('Subscription stopped'));
+		await jest.advanceTimersByTimeAsync(10_000);
+		expect(mockSubscribe).toHaveBeenCalledTimes(2);
 	});
 
 	it('does not drop a pending subscription when a status arrives during reconnect', async () => {

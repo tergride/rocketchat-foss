@@ -4,6 +4,7 @@ import { Emitter } from '@rocket.chat/emitter';
 
 import { APIClient } from './RestApiClient';
 import { ensureConnectedAndAuthenticated, getDdpSdk } from './sdk/ddpSdk';
+import { getSubscriptionRetryDelay } from './sdk/subscriptionRetry';
 import { callMethod } from '../meteor/connection';
 
 declare module '@rocket.chat/ddp-client' {
@@ -85,43 +86,59 @@ const createNewDdpSdkStream = (
 	let offCollection: (() => void) | undefined;
 	let stopped = false;
 	let stopError: unknown;
+	let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
-	void ensureConnectedAndAuthenticated()
-		.catch(() => undefined)
-		.then(() => {
-			if (stopped) return;
-			const sdk = getDdpSdk();
-			const currentSubscription = sdk.client.subscribe(`stream-${streamName}`, key, { useCollection: false, args });
+	const retryIfLimited = (error: unknown): boolean => {
+		const delay = getSubscriptionRetryDelay(error);
+		if (delay === undefined) return false;
 
-			subscription = currentSubscription;
-			// A failure before ready goes through the ready/error path below.
-			subscription.onStop((error) => {
-				if (stopped || !meta.ready) return;
-				meta.ready = false;
-				stopError = error ?? new Error(`Stream ${streamName} was stopped by the server`);
-				ee.emit('stop', error);
-			});
+		// A nosub removes the wire subscription. Keep the shared listeners and ready waiters until its replacement is ready.
+		subscription = undefined;
+		retryTimer = setTimeout(subscribe, delay);
+		return true;
+	};
 
-			subscription
-				.ready()
-				.then(() => {
-					if (stopped) return;
-					meta.ready = true;
-					ee.emit('ready', [undefined, { msg: 'ready', subs: [currentSubscription.id] }]);
-				})
-				.catch((err) => {
-					if (stopped) return;
-					ee.emit('ready', [err]);
-					ee.emit('error', err);
+	const subscribe = () => {
+		void ensureConnectedAndAuthenticated()
+			.catch(() => undefined)
+			.then(() => {
+				if (stopped) return;
+				const sdk = getDdpSdk();
+				const currentSubscription = sdk.client.subscribe(`stream-${streamName}`, key, { useCollection: false, args });
+
+				subscription = currentSubscription;
+				// A failure before ready goes through the ready/error path below.
+				subscription.onStop((error) => {
+					if (stopped || subscription !== currentSubscription || !meta.ready) return;
+					meta.ready = false;
+					if (retryIfLimited(error)) return;
+					stopError = error ?? new Error(`Stream ${streamName} was stopped by the server`);
+					ee.emit('stop', error);
 				});
 
-			offCollection = sdk.client.onCollection(`stream-${streamName}`, (data: any) => {
-				if (data?.msg !== 'changed') return;
-				if (data.collection !== `stream-${streamName}`) return;
-				if (data.fields?.eventName !== key) return;
-				streamProxy.emit(`stream-${streamName}/${key}`, data.fields.args);
+				subscription
+					.ready()
+					.then(() => {
+						if (stopped || subscription !== currentSubscription) return;
+						meta.ready = true;
+						ee.emit('ready', [undefined, { msg: 'ready', subs: [currentSubscription.id] }]);
+					})
+					.catch((err) => {
+						if (stopped || subscription !== currentSubscription || retryIfLimited(err)) return;
+						stopError = err;
+						ee.emit('ready', [err]);
+						ee.emit('error', err);
+					});
+
+				offCollection ??= sdk.client.onCollection(`stream-${streamName}`, (data: any) => {
+					if (data?.msg !== 'changed') return;
+					if (data.collection !== `stream-${streamName}`) return;
+					if (data.fields?.eventName !== key) return;
+					streamProxy.emit(`stream-${streamName}/${key}`, data.fields.args);
+				});
 			});
-		});
+	};
+	subscribe();
 
 	const onChange: ReturnType<ClientStream['subscribe']>['onChange'] = (cb) => {
 		if (meta.ready) {
@@ -144,6 +161,7 @@ const createNewDdpSdkStream = (
 			// Emitting it here would recurse through the onStop handler that
 			// createStreamManager registers, which itself iterates the unsubList.
 			stopped = true;
+			clearTimeout(retryTimer);
 			offCollection?.();
 			subscription?.stop();
 		},
@@ -243,7 +261,9 @@ const createStreamManager = () => {
 			ready: stream.ready,
 			onChange: stream.onChange,
 			onStop: stream.onStop,
-			isReady: stream.isReady,
+			get isReady() {
+				return stream.isReady;
+			},
 		};
 	};
 

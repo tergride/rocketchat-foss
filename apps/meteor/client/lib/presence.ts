@@ -4,12 +4,8 @@ import type { EventHandlerOf } from '@rocket.chat/emitter';
 import { Emitter } from '@rocket.chat/emitter';
 
 import { sdk } from './SDKClient';
+import { getSubscriptionRetryDelay } from './sdk/subscriptionRetry';
 import { subscribeRaw } from '../meteor/connection';
-
-// A command-style subscription with no lifecycle: the server registers the added and removed uids and moves on.
-const subscribeUserPresence = (payload: { added?: string[]; removed?: string[] }): void => {
-	subscribeRaw('stream-user-presence', '', payload);
-};
 
 type InternalEvents = {
 	remove: IUser['_id'];
@@ -47,17 +43,26 @@ const notify = (presence: UserPresence): void => {
 const getPresence = ((): ((uid: UserPresence['_id']) => void) => {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let scheduledAt = 0;
+	let retryAt = 0;
 	const uids = new Set<UserPresence['_id']>();
 	const deletedUids = new Set<UserPresence['_id']>();
 
 	const fetch = (delay = 500): void => {
 		// A continuously changing list must not postpone the first batch indefinitely.
-		const due = Date.now() + delay;
+		const now = Date.now();
+		const due = Math.max(now + delay, retryAt);
 		if (timer && scheduledAt <= due) return;
 		clearTimeout(timer);
 		scheduledAt = due;
 		timer = setTimeout(async () => {
 			timer = undefined;
+			if (retryAt) {
+				retryAt = 0;
+				// Rebuild the watch list and snapshot after the gap. A user may have left or reappeared during the wait.
+				resync();
+				if (deletedUids.size) fetch();
+				return;
+			}
 			const currentUids = new Set(uids);
 			uids.clear();
 
@@ -65,10 +70,24 @@ const getPresence = ((): ((uid: UserPresence['_id']) => void) => {
 			const removed = Array.from(deletedUids);
 
 			deletedUids.clear();
+			const requestGeneration = generation;
 			if (ids.length || removed.length) {
-				subscribeUserPresence({
+				const subscription = subscribeRaw('stream-user-presence', '', {
 					...(ids.length && { added: ids }),
 					...(removed.length && { removed }),
+				});
+				// The server normally stops incremental commands immediately. Only an explicit rate limit needs replay.
+				subscription.onStop((error) => {
+					const retryDelay = getSubscriptionRetryDelay(error);
+					if (retryDelay === undefined || requestGeneration !== generation) return;
+
+					for (const uid of removed) {
+						if (!emitter.has(uid)) deletedUids.add(uid);
+					}
+					retryAt = Math.max(retryAt, Date.now() + retryDelay);
+					clearTimeout(timer);
+					timer = undefined;
+					fetch();
 				});
 			}
 
@@ -76,7 +95,6 @@ const getPresence = ((): ((uid: UserPresence['_id']) => void) => {
 				return;
 			}
 
-			const requestGeneration = generation;
 			try {
 				const { users } = await sdk.rest.get('/v1/users.presence', { ids });
 
@@ -109,7 +127,7 @@ const getPresence = ((): ((uid: UserPresence['_id']) => void) => {
 					if (uids.size) fetch(Math.min(delay * 2, 30000));
 				}
 			}
-		}, delay);
+		}, due - now);
 	};
 
 	const get = (uid: UserPresence['_id']): void => {
