@@ -26,12 +26,14 @@ const renderLayout = (blocks: UiKit.LayoutBlock[]) =>
 
 describe.each(cases)('%s', (alias, canonical, rest) => {
 	it(`renders like ${canonical}`, () => {
-		const aliased = renderLayout(layout(alias, rest));
-		const canonicalRender = renderLayout(layout(canonical, rest));
+		const aliased = renderLayout(layout(alias, rest)).asFragment();
+		const canonicalRoot = renderLayout(layout(canonical, rest)).asFragment();
 
-		expect(aliased.container.querySelector('input, button, [role]')).not.toBeNull();
-		expect(aliased.container.textContent).toBe(canonicalRender.container.textContent);
-		expect(aliased.container.querySelectorAll('*').length).toBe(canonicalRender.container.querySelectorAll('*').length);
+		// oxlint-disable-next-line testing-library/no-node-access -- each alias must render a control even when both trees have no text
+		expect(aliased.querySelector('input, button, [role]')).not.toBeNull();
+		expect(aliased.textContent).toBe(canonicalRoot.textContent);
+		// oxlint-disable-next-line testing-library/no-node-access -- compare the full element counts, including non-interactive wrappers
+		expect(aliased.querySelectorAll('*').length).toBe(canonicalRoot.querySelectorAll('*').length);
 	});
 
 	it(`keeps the initial value of ${canonical}`, () => {

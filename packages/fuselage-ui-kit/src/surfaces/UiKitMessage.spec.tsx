@@ -18,6 +18,7 @@ const blocks = {
 
 const cappedCount = (...list: object[]) => {
 	const { container } = render(<MockedServerContext>{renderMessage(list as never)}</MockedServerContext>);
+	// oxlint-disable-next-line testing-library/no-container, testing-library/no-node-access -- only the width wrapper carries this class
 	return container.querySelectorAll('.rcx-uikit-message-block').length;
 };
 

@@ -1,5 +1,6 @@
 import { composeStories } from '@storybook/react';
 import { createEvent, fireEvent, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 
 import { Modal, ModalFooter } from '.';
@@ -26,36 +27,43 @@ describe('[Modal Component]', () => {
 	});
 
 	test('renders a plain surface without onSubmit', () => {
-		const { container } = render(
+		render(
 			<Modal>
-				<ModalFooter>content</ModalFooter>
+				<ModalFooter>
+					<button>content</button>
+				</ModalFooter>
 			</Modal>,
 		);
-		expect(container.querySelector('form')).toBeNull();
-		expect(container.querySelector('.rcx-modal__inner')).toHaveTextContent('content');
+		const button = screen.getByRole<HTMLButtonElement>('button', { name: 'content' });
+		expect(button.form).toBeNull();
+		// oxlint-disable-next-line testing-library/no-node-access -- the non-form surface has no role of its own
+		expect(button.closest('.rcx-modal__inner')).toHaveTextContent('content');
 	});
 
-	test('renders the surface as a form that calls onSubmit, with formId', () => {
+	test('renders the surface as a form that calls onSubmit, with formId', async () => {
 		const onSubmit = jest.fn();
-		const { container } = render(
+		render(
 			<Modal onSubmit={onSubmit} formId='the-form'>
 				<button type='submit'>go</button>
 			</Modal>,
 		);
-		const form = container.querySelector('form.rcx-modal__inner');
+		const button = screen.getByRole<HTMLButtonElement>('button', { name: 'go' });
+		const { form } = button;
+		expect(form).toHaveClass('rcx-modal__inner');
 		expect(form).toHaveAttribute('id', 'the-form');
-		fireEvent.click(screen.getByText('go'));
+		await userEvent.click(button);
 		expect(onSubmit).toHaveBeenCalledTimes(1);
 	});
 
 	test('calls onSubmit without the event and prevents the native submission', () => {
 		const onSubmit = jest.fn();
-		const { container } = render(
+		render(
 			<Modal onSubmit={onSubmit}>
 				<button type='submit'>go</button>
 			</Modal>,
 		);
-		const form = container.querySelector('form') as HTMLFormElement;
+		const { form } = screen.getByRole<HTMLButtonElement>('button', { name: 'go' });
+		if (!form) throw new Error('Missing submit form');
 		const submit = createEvent.submit(form);
 		fireEvent(form, submit);
 		expect(submit.defaultPrevented).toBe(true);

@@ -285,6 +285,33 @@
 			}
 		},
 		{
+			"files": ["packages/fuselage/src/testing/g0.spec.tsx"],
+			"plugins": ["jest"],
+			"rules": {
+				"jest/expect-expect": [
+					"warn",
+					{
+						"assertFunctionNames": [
+							"expect",
+							"expectForwards",
+							"expectKeyboardActivation",
+							"expectTabOrder",
+							"expectCompositeList",
+							"expectCombobox",
+							"expectMenu"
+						]
+					}
+				]
+			}
+		},
+		{
+			"files": ["packages/fuselage/src/testing/stories.spec.tsx"],
+			"plugins": ["jest"],
+			"rules": {
+				"jest/expect-expect": ["warn", { "assertFunctionNames": ["expect", "Story.run"] }]
+			}
+		},
+		{
 			"files": ["packages/core-typings/**/*"],
 			"rules": {
 				"typescript/no-empty-interface": "off"

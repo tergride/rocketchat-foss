@@ -1,11 +1,11 @@
-import { render } from 'preact-render-to-string';
+import { render as toHtml } from 'preact-render-to-string';
 
 import { renderMessageBlocks } from '..';
 
 jest.mock('../../../MarkdownBlock', () => ({ __esModule: true, default: () => null }));
 jest.mock('../PlainText', () => ({ __esModule: true, default: ({ text }: { text: string }) => text }));
 
-const html = (blocks: unknown[]) => render(<div>{renderMessageBlocks(blocks)}</div>);
+const html = (blocks: unknown[]) => toHtml(<div>{renderMessageBlocks(blocks)}</div>);
 
 describe('Livechat message renderer', () => {
 	it('draws a header', () => {

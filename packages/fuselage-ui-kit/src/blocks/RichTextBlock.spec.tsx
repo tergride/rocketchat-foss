@@ -14,7 +14,7 @@ const wrapper = () =>
 
 it('renders styled text, lists, quotes and code, and resolves mentions by id', async () => {
 	render(
-		<>
+		<div data-testid='rich-text'>
 			{messageParser.render([
 				{
 					type: 'rich_text',
@@ -43,31 +43,29 @@ it('renders styled text, lists, quotes and code, and resolves mentions by id', a
 					],
 				},
 			])}
-		</>,
+		</div>,
 		{ wrapper: wrapper() },
 	);
 
-	await waitFor(() =>
-		expect(screen.getByText('Hello', { exact: false }).parentElement).toHaveTextContent('Hello @user-u1 in #room-c1 docs'),
-	);
+	await waitFor(() => expect(screen.getByTestId('rich-text')).toHaveTextContent('Hello @user-u1 in #room-c1 docs'));
 	expect(screen.getByText('Hello')).toBeInTheDocument();
 	expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['first', 'second']);
 	expect(screen.getByText('quoted')).toBeInTheDocument();
-	expect(document.querySelector('pre code')).toHaveTextContent('let a = 1');
+	expect(screen.getByText((_, node) => node?.textContent === 'let a = 1', { selector: 'pre code' })).toBeInTheDocument();
 	expect(screen.getByRole('link')).toHaveAttribute('href', 'https://docs.rocket.chat/');
 });
 
 it('shows the id of a mention until its name loads', () => {
 	render(
-		<>
+		<div data-testid='rich-text'>
 			{messageParser.render([
 				{ type: 'rich_text', elements: [{ type: 'rich_text_section', elements: [{ type: 'user', user_id: 'u1' }] }] },
 			])}
-		</>,
+		</div>,
 		{ wrapper: wrapper() },
 	);
 
-	expect(screen.getByText('u1', { exact: false }).parentElement).toHaveTextContent('@u1');
+	expect(screen.getByTestId('rich-text')).toHaveTextContent('@u1');
 });
 
 const section = (...elements: UiKit.RichTextInlineElement[]) =>

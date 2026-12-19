@@ -51,10 +51,11 @@ it('collapses and expands with a button that says which content it controls', as
 	render(<MockedServerContext>{messageParser.render([container({ is_collapsible: true })])}</MockedServerContext>);
 
 	const toggle = screen.getByRole('button', { name: 'Collapse' });
-	const content = screen.getByText('Record one').closest('[id]') as HTMLElement;
+	// oxlint-disable-next-line testing-library/no-node-access -- the controlled wrapper has no role and its ID is generated
+	const content = screen.getByText('Record one').closest('[id]');
 
 	expect(toggle).toHaveAttribute('aria-expanded', 'true');
-	expect(toggle).toHaveAttribute('aria-controls', content.id);
+	expect(content).toHaveAttribute('id', toggle.getAttribute('aria-controls'));
 
 	await userEvent.click(toggle);
 
@@ -195,6 +196,7 @@ it.each([
 ] as const)('limits a %s container to %s', (width, maxWidth) => {
 	render(<MockedServerContext>{modalParser.render([container({ width })])}</MockedServerContext>);
 
+	// oxlint-disable-next-line testing-library/no-node-access -- the outer layout box owns the width and has no accessible role
 	const box = screen.getByRole('heading', { name: 'Bulk update' }).parentElement?.parentElement?.parentElement;
 
 	expect(box && getComputedStyle(box).maxWidth).toBe(maxWidth);
