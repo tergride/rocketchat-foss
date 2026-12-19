@@ -24,7 +24,7 @@ export async function getServerInfo(userId?: string): Promise<IWorkspaceInfo> {
 		}),
 
 		minimumClientVersions,
-		fossBuild: '9.1.0-lab',
+		fossBuild: process.env.FOSS_RELEASE || '9.1.0-lab',
 		...(supportedVersionsToken.success &&
 			supportedVersionsToken.result && {
 				supportedVersions: { signed: supportedVersionsToken.result },

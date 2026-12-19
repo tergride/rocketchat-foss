@@ -6,6 +6,7 @@ import './lib/getUserInfo';
 import './lib/isUserFromParams';
 import './lib/parseJsonQuery';
 import './default/info';
+import './default/mentionAction';
 import './v1/assets';
 import './v1/ai-search';
 import './v1/calendar';

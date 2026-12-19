@@ -46,7 +46,7 @@ services:
         throw new Error("MongoDB has no primary");
 
   chat:
-    image: local/rocketchat-foss:9.1.0-r5
+    image: local/rocketchat-foss:9.1.0-r6
     pull_policy: never
     init: true
     restart: unless-stopped
@@ -78,12 +78,25 @@ services:
     volumes:
       - uploads:/app/uploads
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/info').then(r=>r.json()).then(i=>process.exit(i.fossBuild && i.workspaceUrl===process.env.ROOT_URL ? 0 : 1)).catch(()=>process.exit(1))"]
-      interval: 20s
+      test:
+        - CMD
+        - node
+        - -e
+        - |
+          const base = 'http://127.0.0.1:3000';
+          const signal = AbortSignal.timeout(7000);
+          Promise.all(['/readyz', '/api/info'].map(path => fetch(base + path, { signal })))
+            .then(async ([ready, info]) => {
+              if (!ready.ok || !info.ok) process.exit(1);
+              const { fossBuild, workspaceUrl } = await info.json();
+              process.exit(fossBuild && fossBuild === process.env.FOSS_RELEASE && workspaceUrl === process.env.ROOT_URL ? 0 : 1);
+            })
+            .catch(() => process.exit(1));
+      interval: 10s
       start_period: 120s
       start_interval: 5s
       timeout: 10s
-      retries: 5
+      retries: 3
 
 networks:
   database:

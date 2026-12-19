@@ -118,11 +118,12 @@ MAPS
 BUNDLE
 
 FROM nodebase AS server
+ARG FOSS_RELEASE=9.1.0-r6
 LABEL org.opencontainers.image.title="Rocket.Chat FOSS" \
-      org.opencontainers.image.version="9.1.0-r5" \
+      org.opencontainers.image.version="${FOSS_RELEASE}" \
       org.opencontainers.image.base.revision="e206626ed35f1f72b23fc00418ae5054187b3340"
 COPY --from=deno /deno /usr/local/bin/deno
-ENV DEPLOY_METHOD=docker NODE_ENV=production HOME=/tmp PORT=3000 \
+ENV DEPLOY_METHOD=docker NODE_ENV=production HOME=/tmp PORT=3000 FOSS_RELEASE="${FOSS_RELEASE}" \
     RC_DISABLE_STATISTICS_REPORTING=true Accounts_AvatarStorePath=/app/uploads
 RUN mkdir -p /app/uploads && chown node:node /app/uploads
 COPY --from=build /tmp/release/bundle/ /app/bundle/
