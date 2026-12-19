@@ -364,6 +364,29 @@ const textLimit = (parent: Node, key: string, inFields: boolean): number | undef
 	return parent.type === undefined && 'value' in parent ? maxTextLength.option : undefined;
 };
 
+const checkArrayLength = (length: number, parent: Node | undefined, key: string, path: string, errors: LayoutBlockError[]): void => {
+	let max: number | undefined;
+	if (key === 'options') {
+		max = maxOptionsPerSelect;
+	} else if (key === 'elements' && parent?.type === 'actions') {
+		max = maxElementsPerActionsBlock;
+	} else if (key === 'tasks' && parent?.type === 'plan') {
+		max = maxTasksPerPlan;
+	} else if (key === 'actions' && parent?.type === 'card') {
+		max = maxActionsPerCard;
+	} else if (key === 'elements' && parent?.type === 'carousel') {
+		max = maxCardsPerCarousel;
+
+		if (length === 0) {
+			errors.push({ path, expected: 'array of at least 1 card' });
+		}
+	}
+
+	if (max !== undefined && length > max) {
+		errors.push({ path, expected: `array of at most ${max} items` });
+	}
+};
+
 /**
  * Lists where blocks exceed the size limits of the UiKit surfaces. Kept apart from the type validator so the limits
  * stay in one place and cover block types added later; they apply only when blocks are validated, never when rendering.
@@ -373,27 +396,7 @@ export const checkBlockLimits = (blocks: unknown, maxBlocks: number, options: Bl
 
 	const walk = (value: unknown, path: string, parent: Node | undefined, key: string, inFields: boolean, nesting = 0): void => {
 		if (Array.isArray(value)) {
-			let max: number | undefined;
-			if (key === 'options') {
-				max = maxOptionsPerSelect;
-			} else if (key === 'elements' && parent?.type === 'actions') {
-				max = maxElementsPerActionsBlock;
-			} else if (key === 'tasks' && parent?.type === 'plan') {
-				max = maxTasksPerPlan;
-			} else if (key === 'actions' && parent?.type === 'card') {
-				max = maxActionsPerCard;
-			} else if (key === 'elements' && parent?.type === 'carousel') {
-				max = maxCardsPerCarousel;
-
-				if (value.length === 0) {
-					errors.push({ path, expected: 'array of at least 1 card' });
-				}
-			}
-
-			if (max !== undefined && value.length > max) {
-				errors.push({ path, expected: `array of at most ${max} items` });
-			}
-
+			checkArrayLength(value.length, parent, key, path, errors);
 			value.forEach((item, index) => walk(item, `${path}[${index}]`, parent, key, key === 'fields', nesting));
 			return;
 		}

@@ -4,7 +4,8 @@ import Block from '../Block';
 import { cx } from './helpers';
 import type { Parser } from './helpers';
 
-const toList = <T,>(value: readonly T[] | undefined): readonly T[] => (Array.isArray(value) ? value : []);
+const isList = <T,>(value: readonly T[] | undefined): value is readonly T[] => Array.isArray(value);
+const toList = <T,>(value: readonly T[] | undefined): readonly T[] => (isList(value) ? value : []);
 
 export const TableBlock = ({ appId, blockId, rows, column_settings: columnSettings, parser }: uikit.TableBlock & { parser: Parser }) => {
 	const [header = [], ...body] = toList(rows);

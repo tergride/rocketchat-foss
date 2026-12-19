@@ -8,6 +8,9 @@ import { UiKitContext } from '../contexts/UiKitContext';
 import { askConfirmation } from '../utils/askConfirmation';
 import { getInitialValue } from '../utils/getInitialValue';
 
+const hasConfirmationHandler = (event: unknown): event is { onConfirmed: () => void } =>
+	typeof event === 'object' && event !== null && 'onConfirmed' in event && typeof event.onConfirmed === 'function';
+
 const getElementValueFromState = (
 	actionId: string,
 	values: Record<
@@ -125,7 +128,9 @@ export const useUiKitState = <TElement extends UiKit.ActionableElement>(
 		} = e;
 
 		// This path never asks, so the value counts as accepted.
-		e?.onConfirmed?.();
+		if (hasConfirmationHandler(e)) {
+			e.onConfirmed();
+		}
 		setValue(value);
 
 		await updateState?.(
@@ -166,7 +171,9 @@ export const useUiKitState = <TElement extends UiKit.ActionableElement>(
 
 	const confirmedAction = useStableCallback(async (e: any) => {
 		if (await isAccepted()) {
-			e?.onConfirmed?.();
+			if (hasConfirmationHandler(e)) {
+				e.onConfirmed();
+			}
 			await actionFunction(e);
 		}
 	});

@@ -2,7 +2,9 @@ type Ids = { appId?: unknown; blockId?: unknown };
 
 const elementKeys = ['elements', 'accessory', 'element', 'tabs', 'actions'] as const;
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isArray = (value: unknown): value is unknown[] => Array.isArray(value);
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !isArray(value);
 
 const withIds = (element: unknown, ids: Ids): unknown =>
 	isObject(element) ? { appId: ids.appId ?? '', blockId: ids.blockId ?? '', actionId: '', ...element } : element;
@@ -11,7 +13,7 @@ const withCellIds = (cell: unknown, ids: Ids): unknown =>
 	isObject(cell) && cell.type === 'action_cell' ? { ...cell, element: withIds(cell.element, ids) } : cell;
 
 const withItemIds = (row: unknown): unknown => {
-	if (!isObject(row) || !Array.isArray(row.items)) {
+	if (!isObject(row) || !isArray(row.items)) {
 		return row;
 	}
 
@@ -32,7 +34,7 @@ const withItemIds = (row: unknown): unknown => {
  * ids, or an empty one, because apps leave them out and the engine or the renderer fills them in.
  */
 export const withElementIds = (blocks: unknown): unknown => {
-	if (!Array.isArray(blocks)) {
+	if (!isArray(blocks)) {
 		return blocks;
 	}
 
@@ -52,28 +54,28 @@ export const withElementIds = (blocks: unknown): unknown => {
 				continue;
 			}
 
-			copy[key] = Array.isArray(value) ? value.map((element) => withIds(element, block)) : withIds(value, block);
+			copy[key] = isArray(value) ? value.map((element) => withIds(element, block)) : withIds(value, block);
 		}
 
-		if (block.type === 'data_table' && Array.isArray(copy.rows)) {
-			copy.rows = copy.rows.map((row) => (Array.isArray(row) ? row.map((cell) => withCellIds(cell, block)) : row));
+		if (block.type === 'data_table' && isArray(copy.rows)) {
+			copy.rows = copy.rows.map((row) => (isArray(row) ? row.map((cell) => withCellIds(cell, block)) : row));
 		}
 
-		if (block.type === 'container' && Array.isArray(copy.child_blocks)) {
+		if (block.type === 'container' && isArray(copy.child_blocks)) {
 			copy.child_blocks = withElementIds(copy.child_blocks);
 		}
 
 		if (block.type === 'layout') {
-			if (Array.isArray(copy.rows)) {
+			if (isArray(copy.rows)) {
 				copy.rows = copy.rows.map(withItemIds);
 			}
 
-			if (Array.isArray(copy.fallback)) {
+			if (isArray(copy.fallback)) {
 				copy.fallback = withElementIds(copy.fallback);
 			}
 		}
 
-		if (Array.isArray(copy.render)) {
+		if (isArray(copy.render)) {
 			copy.render = withElementIds(copy.render);
 		}
 

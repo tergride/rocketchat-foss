@@ -3,17 +3,8 @@ import { randomUUID } from 'node:crypto';
 import type { IBlock } from '@rocket.chat/apps-engine/definition/uikit';
 import type { LayoutBlock } from '@rocket.chat/ui-kit';
 
-/**
- * Duplicated from `packages/apps/src/server/misc/UIHelper.ts` so the base-runtime
- * does not have to import the host's compiled `apps/dist` output (a CJS `require`
- * that bypasses the Deno import map, and would create a host→base-runtime build
- * cycle if imported the other way). Both imports here are type-only (erased at
- * transpile) except `node:crypto`, which is available in every runtime.
- *
- * This is the single source of truth once the host accessors that still use the
- * `src/server/misc` copy are removed in the teardown phase of the accessor
- * consolidation; until then the two copies are kept byte-for-byte identical.
- */
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
 export class UIHelper {
 	/**
 	 * Assign blockId, appId and actionId to every block/element inside the array, including those nested in
@@ -28,8 +19,8 @@ export class UIHelper {
 		return blocks;
 	}
 
-	private static assignBlockIds(block: any, appId: string): void {
-		if (!block || typeof block !== 'object') {
+	private static assignBlockIds(block: unknown, appId: string): void {
+		if (!isObject(block)) {
 			return;
 		}
 
@@ -56,7 +47,11 @@ export class UIHelper {
 		if (block.type === 'data_table' && Array.isArray(block.rows)) {
 			block.rows.forEach((row: unknown) => {
 				if (Array.isArray(row)) {
-					row.forEach((cell) => cell?.type === 'action_cell' && UIHelper.assignActionIds(cell.element));
+					row.forEach((cell: unknown) => {
+						if (isObject(cell) && cell.type === 'action_cell') {
+							UIHelper.assignActionIds(cell.element);
+						}
+					});
 				}
 			});
 		}
@@ -66,9 +61,13 @@ export class UIHelper {
 		UIHelper.assignNested(block.render, appId);
 
 		if (block.type === 'layout' && Array.isArray(block.rows)) {
-			block.rows.forEach((row: any) => {
-				if (Array.isArray(row?.items)) {
-					row.items.forEach((item: any) => UIHelper.assignBlockIds(item?.block, appId));
+			block.rows.forEach((row: unknown) => {
+				if (isObject(row) && Array.isArray(row.items)) {
+					row.items.forEach((item: unknown) => {
+						if (isObject(item)) {
+							UIHelper.assignBlockIds(item.block, appId);
+						}
+					});
 				}
 			});
 		}
@@ -81,8 +80,8 @@ export class UIHelper {
 	}
 
 	private static assignActionIds(elements: unknown): void {
-		[elements].flat().forEach((element: any) => {
-			if (element && typeof element === 'object' && !element.actionId) {
+		[elements].flat().forEach((element: unknown) => {
+			if (isObject(element) && !element.actionId) {
 				element.actionId = randomUUID();
 			}
 		});
