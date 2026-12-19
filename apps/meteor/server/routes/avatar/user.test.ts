@@ -1,3 +1,4 @@
+import { PassThrough, Readable } from 'node:stream';
 import { afterEach, before, describe, it } from 'node:test';
 
 import { mockModel } from '@rocket.chat/models/testing';
@@ -56,6 +57,7 @@ describe('#userAvatarById()', () => {
 
 	afterEach(() => {
 		mocks.settingsGet.reset();
+		mocks.serverFetch.reset();
 		mocks.avatarFindOneByUserId.reset();
 
 		response.setHeader.resetHistory();
@@ -86,29 +88,42 @@ describe('#userAvatarById()', () => {
 		const userId = 'xvf5Tr34';
 		const request = { url: `/${userId}` };
 
-		const pipe = sinon.spy();
+		const output = Object.assign(new PassThrough(), { setHeader: response.setHeader });
 		const mockResponseHeaders = new Headers();
 		mockResponseHeaders.set('header1', 'true');
 		mockResponseHeaders.set('header2', 'false');
 
 		mocks.serverFetch.returns({
+			ok: true,
 			headers: mockResponseHeaders,
-			body: { pipe },
+			body: Readable.from(['image']),
 		});
 
 		mocks.settingsGet.returns('test123/{username}');
 
 		mocks.findOneById.returns({ username: 'jon' });
 
-		await userAvatarById(request, response, next);
+		await userAvatarById(request, output, next);
 
-		expect(mocks.utils.setCacheAndDispositionHeaders.calledWith(request, response)).to.be.true;
+		expect(mocks.utils.setCacheAndDispositionHeaders.calledWith(request, output)).to.be.true;
 		expect(mocks.findOneById.calledWith(userId)).to.be.true;
 		expect(mocks.serverFetch.calledWith('test123/jon')).to.be.true;
 		expect(response.setHeader.calledTwice).to.be.true;
 		expect(response.setHeader.getCall(0).calledWith('header1', 'true')).to.be.true;
 		expect(response.setHeader.getCall(1).calledWith('header2', 'false')).to.be.true;
-		expect(pipe.calledWith(response)).to.be.true;
+		expect(output.read().toString()).to.equal('image');
+	});
+
+	it('falls back to initials when the external avatar service is unreachable', async () => {
+		const request = { url: '/user-id' };
+		mocks.settingsGet.withArgs('Accounts_AvatarExternalProviderUrl').returns('https://example.com/{username}');
+		mocks.findOneById.resolves({ username: 'jon' });
+		mocks.serverFetch.rejects(new Error('DNS resolution failed'));
+
+		await userAvatarById(request, response, next);
+
+		expect(response.setHeader.calledWith('Cache-Control', 'no-store')).to.be.true;
+		expect(mocks.utils.serveSvgAvatarInRequestedFormat.calledOnceWith({ nameOrUsername: 'jon', req: request, res: response })).to.be.true;
 	});
 
 	it(`should serve avatar file if found`, async () => {
@@ -192,6 +207,7 @@ describe('#userAvatarByUsername()', () => {
 
 	afterEach(() => {
 		mocks.settingsGet.reset();
+		mocks.serverFetch.reset();
 		mocks.avatarFindOneByName.reset();
 
 		response.setHeader.resetHistory();
@@ -221,26 +237,53 @@ describe('#userAvatarByUsername()', () => {
 	it(`should call external provider`, async () => {
 		const request = { url: '/jon' };
 
-		const pipe = sinon.spy();
+		const output = Object.assign(new PassThrough(), { setHeader: response.setHeader });
 		const mockResponseHeaders = new Headers();
 		mockResponseHeaders.set('header1', 'true');
 		mockResponseHeaders.set('header2', 'false');
 
 		mocks.serverFetch.returns({
+			ok: true,
 			headers: mockResponseHeaders,
-			body: { pipe },
+			body: Readable.from(['image']),
 		});
 
 		mocks.settingsGet.returns('test123/{username}');
 
-		await userAvatarByUsername(request, response, next);
+		await userAvatarByUsername(request, output, next);
 
 		expect(mocks.serverFetch.calledWith('test123/jon')).to.be.true;
-		expect(mocks.utils.setCacheAndDispositionHeaders.calledWith(request, response)).to.be.true;
+		expect(mocks.utils.setCacheAndDispositionHeaders.calledWith(request, output)).to.be.true;
 		expect(response.setHeader.calledTwice).to.be.true;
 		expect(response.setHeader.getCall(0).calledWith('header1', 'true')).to.be.true;
 		expect(response.setHeader.getCall(1).calledWith('header2', 'false')).to.be.true;
-		expect(pipe.calledWith(response)).to.be.true;
+		expect(output.read().toString()).to.equal('image');
+	});
+
+	it('does not forward the external provider error page', async () => {
+		const request = { url: '/jon' };
+		const body = Readable.from(['unavailable']);
+		mocks.settingsGet.withArgs('Accounts_AvatarExternalProviderUrl').returns('https://example.com/{username}');
+		mocks.serverFetch.resolves({ ok: false, body });
+
+		await userAvatarByUsername(request, response, next);
+
+		expect(body.destroyed).to.be.true;
+		expect(mocks.utils.serveSvgAvatarInRequestedFormat.calledOnceWith({ nameOrUsername: 'jon', req: request, res: response })).to.be.true;
+	});
+
+	it('closes a broken avatar stream without starting a second response', async () => {
+		const output = Object.assign(new PassThrough(), { setHeader: response.setHeader });
+		const body = new PassThrough();
+		mocks.settingsGet.withArgs('Accounts_AvatarExternalProviderUrl').returns('https://example.com/{username}');
+		mocks.serverFetch.resolves({ ok: true, headers: new Headers(), body });
+
+		const result = userAvatarByUsername({ url: '/jon' }, output, next);
+		setImmediate(() => body.destroy(new Error('Connection reset')));
+		await result;
+
+		expect(output.destroyed).to.be.true;
+		expect(mocks.utils.serveSvgAvatarInRequestedFormat.called).to.be.false;
 	});
 
 	describe('should serve svg if requestUsername starts with @', () => {

@@ -16,7 +16,7 @@ import { sleep } from '../../../lib/utils/sleep';
 import { getCredentials, api, request, credentials, apiEmail, apiUsername, wait, reservedWords } from '../../data/api-data';
 import { withDatabase } from '../../data/database.helper';
 import { imgURL, tiffURL } from '../../data/interactions';
-import { createAgent, makeAgentAvailable } from '../../data/livechat/rooms';
+import { createAgent, disconnectAgents, makeAgentAvailable } from '../../data/livechat/rooms';
 import { removeAgent, getAgent } from '../../data/livechat/users';
 import { updatePermission, updateSetting, restorePermissionToRoles, getSettingValueById } from '../../data/permissions.helper';
 import { connectPresence } from '../../data/presence.helper';
@@ -5457,6 +5457,8 @@ describe('[Users]', () => {
 	});
 
 	describe('[/users.setActiveStatus]', () => {
+		after(disconnectAgents);
+
 		let user: TestUser<IUser>;
 		let agent: IUserWithCredentials;
 		let agentUser: TestUser<IUser>;

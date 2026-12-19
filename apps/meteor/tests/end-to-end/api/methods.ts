@@ -5,9 +5,15 @@ import type { IRoom, IUser } from '@rocket.chat/core-typings';
 import { expect } from 'chai';
 
 import { api, credentials, getCredentials, methodCall, methodCallAnon, request } from '../../data/api-data';
-import { closeOmnichannelRoom, createAgent, createLivechatRoom, createVisitor, makeAgentAvailable } from '../../data/livechat/rooms';
+import {
+	closeOmnichannelRoom,
+	createAgent,
+	createLivechatRoom,
+	createVisitor,
+	disconnectAgents,
+	makeAgentAvailable,
+} from '../../data/livechat/rooms';
 import { getSettingValueById, updatePermission, updateSetting } from '../../data/permissions.helper';
-import { connectPresence } from '../../data/presence.helper';
 import { createRoom, deleteRoom } from '../../data/rooms.helper';
 import { password } from '../../data/user';
 import type { TestUser } from '../../data/users.helper';
@@ -657,7 +663,7 @@ describe('Meteor.methods', () => {
 			await updateSetting('Livechat_enabled', true);
 			t.after(() => updateSetting('Livechat_enabled', livechatEnabled));
 
-			await connectPresence(t, credentials);
+			t.after(disconnectAgents);
 			await createAgent();
 			await makeAgentAvailable();
 

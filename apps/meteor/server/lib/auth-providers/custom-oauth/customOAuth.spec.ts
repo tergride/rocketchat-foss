@@ -880,8 +880,8 @@ describe('CustomOAuthStrategy', () => {
 		});
 
 		it.each([
-			['invalid JSON', '{', 'SyntaxError'],
-			['missing username', '{}', 'Failed to extract username'],
+			['invalid JSON', '{', /JSON|property name/i],
+			['missing username', '{}', /Failed to extract username/],
 		])('returns a descriptive parsing or normalization failure for %s', (_label, body, cause) => {
 			respondWith(body);
 			strategy.userProfile('token', done);
@@ -890,7 +890,7 @@ describe('CustomOAuthStrategy', () => {
 			expect(done).toHaveBeenCalledWith(
 				expect.objectContaining({ message: expect.stringContaining(`Failed to parse identity from test at ${strategy.identityPath}.`) }),
 			);
-			expect(done.mock.calls[0][0].message).toContain(cause);
+			expect(done.mock.calls[0][0].message).toMatch(cause);
 		});
 
 		it.each(['login', undefined])('rejects a null identity with username mapping %s without returning a profile', (usernameField) => {

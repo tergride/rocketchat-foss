@@ -1,8 +1,9 @@
 import { faker } from '@faker-js/faker';
 
+import { DEFAULT_USER_CREDENTIALS } from './config/constants';
 import { Users } from './fixtures/userStates';
 import { HomeChannel } from './page-objects';
-import { createTargetPrivateChannel, createTargetTeam, deleteChannel, deleteTeam } from './utils';
+import { createTargetPrivateChannel, createTargetTeam, deletePrivateRoomsByName, deleteTeam } from './utils';
 import { test, expect } from './utils/test';
 
 test.use({ storageState: Users.admin.state });
@@ -40,7 +41,7 @@ test.describe.serial('Should not allow to send @all mention if permission to do 
 				await api.post('/permissions.update', { permissions: [{ _id: 'mention-all', roles: ['admin', 'owner', 'moderator', 'user'] }] })
 			).status(),
 		).toBe(200);
-		await deleteChannel(api, targetChannel2);
+		await expect(await api.post('/groups.delete', { roomName: targetChannel2 })).toBeOK();
 	});
 
 	test('expect to receive an error as notification when sending @all while permission is disabled', async ({ page }) => {
@@ -79,7 +80,7 @@ test.describe.serial('Should not allow to send @here mention if permission to do
 				await api.post('/permissions.update', { permissions: [{ _id: 'mention-here', roles: ['admin', 'owner', 'moderator', 'user'] }] })
 			).status(),
 		).toBe(200);
-		await deleteChannel(api, targetChannel2);
+		await expect(await api.post('/groups.delete', { roomName: targetChannel2 })).toBeOK();
 	});
 
 	test('expect to receive an error as notification when sending here while permission is disabled', async ({ page }) => {
@@ -98,7 +99,7 @@ test.describe.serial('Should not allow to send @here mention if permission to do
 	});
 });
 
-test.describe.serial('message-mentions', () => {
+test.describe('message-mentions', () => {
 	let poHomeChannel: HomeChannel;
 
 	test.beforeEach(async ({ page }) => {
@@ -117,13 +118,24 @@ test.describe.serial('message-mentions', () => {
 
 	test.describe('users not in channel', () => {
 		let targetChannel: string;
+		let memberRoom: string;
+		let restrictedRoom: string;
 		let targetChannel2: string;
 		test.beforeAll(async ({ api }) => {
 			targetChannel = await createTargetPrivateChannel(api);
+			memberRoom = await createTargetPrivateChannel(api, { members: [Users.user1.data.username] });
+			restrictedRoom = await createTargetPrivateChannel(api, { members: [Users.user2.data.username] });
 		});
 
 		test.afterAll(async ({ api }) => {
-			await deleteChannel(api, targetChannel);
+			for (const roomName of [targetChannel, memberRoom, restrictedRoom]) {
+				await expect(await api.post('/groups.delete', { roomName })).toBeOK();
+			}
+			if (targetChannel2) {
+				await deletePrivateRoomsByName({ username: Users.user1.data.username, password: DEFAULT_USER_CREDENTIALS.password }, [
+					targetChannel2,
+				]);
+			}
 		});
 
 		test('all actions', async ({ page }) => {
@@ -201,7 +213,7 @@ test.describe.serial('message-mentions', () => {
 				const userPage = new HomeChannel(page);
 
 				await test.step('receive bot message', async () => {
-					await userPage.navbar.openChat(targetChannel);
+					await userPage.navbar.openChat(memberRoom);
 					await userPage.content.sendMessage(getMentionText(Users.user2.data.username));
 					await expect(userPage.content.lastUserMessage.locator('.rcx-message-block')).toContainText(mentionText);
 				});
@@ -221,7 +233,7 @@ test.describe.serial('message-mentions', () => {
 				});
 
 				await test.step('receive second bot message', async () => {
-					await userPage.navbar.openChat(targetChannel);
+					await userPage.navbar.openChat(memberRoom);
 					await userPage.content.sendMessage(getMentionText(Users.user2.data.username));
 					await expect(userPage.content.lastUserMessage.locator('.rcx-message-block')).toContainText(mentionText);
 				});
@@ -302,7 +314,7 @@ test.describe.serial('message-mentions', () => {
 				const userPage = new HomeChannel(page);
 
 				await test.step('receive bot message', async () => {
-					await userPage.navbar.openChat(targetChannel2);
+					await userPage.navbar.openChat(restrictedRoom);
 					await userPage.content.sendMessage(getMentionText(Users.user3.data.username));
 					await expect(userPage.content.lastUserMessage.locator('.rcx-message-block')).toContainText(
 						getMentionText(Users.user3.data.username, 2),
@@ -336,7 +348,7 @@ test.describe.serial('message-mentions', () => {
 				const userPage = new HomeChannel(page);
 
 				await test.step('do not receive bot message', async () => {
-					await userPage.navbar.openChat(targetChannel);
+					await userPage.navbar.openChat(memberRoom);
 					await userPage.content.sendMessage(getMentionText(team));
 					await expect(userPage.content.lastUserMessage.locator('.rcx-message-block')).not.toBeVisible();
 				});

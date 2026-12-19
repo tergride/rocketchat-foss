@@ -29,43 +29,48 @@ const store = new Map<string, UserPresence>();
 const isUid = (eventType: keyof Events): eventType is UserPresence['_id'] =>
 	Boolean(eventType) && typeof eventType === 'string' && !['reset', 'remove'].includes(eventType);
 
-const uids = new Set<UserPresence['_id']>();
 let generation = 0;
 
 const update: EventHandlerOf<ExternalEvents, string> = (update) => {
 	if (update?._id) {
 		store.set(update._id, { ...store.get(update._id), ...update, ...(status === 'disabled' && { status: UserStatus.DISABLED }) });
-		uids.delete(update._id);
 	}
 };
 
 const notify = (presence: UserPresence): void => {
-	if (presence._id) {
+	if (presence._id && (emitter.has(presence._id) || store.has(presence._id))) {
 		update(presence);
 		emitter.emit(presence._id, store.get(presence._id));
 	}
 };
 
 const getPresence = ((): ((uid: UserPresence['_id']) => void) => {
-	let timer: ReturnType<typeof setTimeout>;
-
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let scheduledAt = 0;
+	const uids = new Set<UserPresence['_id']>();
 	const deletedUids = new Set<UserPresence['_id']>();
 
 	const fetch = (delay = 500): void => {
+		// A continuously changing list must not postpone the first batch indefinitely.
+		const due = Date.now() + delay;
+		if (timer && scheduledAt <= due) return;
 		clearTimeout(timer);
+		scheduledAt = due;
 		timer = setTimeout(async () => {
+			timer = undefined;
 			const currentUids = new Set(uids);
 			uids.clear();
 
 			const ids = Array.from(currentUids);
 			const removed = Array.from(deletedUids);
 
-			subscribeUserPresence({
-				...(ids.length > 0 && { added: Array.from(currentUids) }),
-				...(removed.length && { removed: Array.from(deletedUids) }),
-			});
-
 			deletedUids.clear();
+			if (ids.length || removed.length) {
+				subscribeUserPresence({
+					...(ids.length && { added: ids }),
+					...(removed.length && { removed }),
+				});
+			}
 
 			if (ids.length === 0) {
 				return;
@@ -73,11 +78,7 @@ const getPresence = ((): ((uid: UserPresence['_id']) => void) => {
 
 			const requestGeneration = generation;
 			try {
-				const params = {
-					ids: [...currentUids],
-				};
-
-				const { users } = await sdk.rest.get('/v1/users.presence', params);
+				const { users } = await sdk.rest.get('/v1/users.presence', { ids });
 
 				if (requestGeneration !== generation) {
 					return;
@@ -96,22 +97,28 @@ const getPresence = ((): ((uid: UserPresence['_id']) => void) => {
 				});
 
 				currentUids.forEach((uid) => {
-					notify({ _id: uid, status: fallbackStatus });
+					if (!store.has(uid)) {
+						notify({ _id: uid, status: fallbackStatus });
+					}
 				});
 			} catch {
 				if (requestGeneration === generation) {
-					currentUids.forEach((item) => uids.add(item));
-					fetch(delay + delay);
+					currentUids.forEach((item) => {
+						if (emitter.has(item) && !store.has(item)) uids.add(item);
+					});
+					if (uids.size) fetch(Math.min(delay * 2, 30000));
 				}
 			}
 		}, delay);
 	};
 
 	const get = (uid: UserPresence['_id']): void => {
+		deletedUids.delete(uid);
 		uids.add(uid);
 		fetch();
 	};
 	const stop = (uid: UserPresence['_id']): void => {
+		uids.delete(uid);
 		deletedUids.add(uid);
 		fetch();
 	};
@@ -125,6 +132,7 @@ const getPresence = ((): ((uid: UserPresence['_id']) => void) => {
 	});
 
 	emitter.on('reset', () => {
+		uids.clear();
 		emitter
 			.events()
 			.filter(isUid)

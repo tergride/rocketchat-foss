@@ -127,4 +127,53 @@ describe('Presence resync', () => {
 		expect(mockSubscribe).toHaveBeenCalledWith('stream-user-presence', '', { added: expect.arrayContaining(['user1', 'user2']) });
 		expect(handler).toHaveBeenLastCalledWith({ _id: 'user2', status: UserStatus.AWAY });
 	});
+
+	it('keeps the subscription when a user reappears before the removal batch is sent', async () => {
+		respondWith({ user1: UserStatus.ONLINE });
+		const handler = jest.fn();
+		presence.listen('user1', handler);
+		await jest.advanceTimersByTimeAsync(500);
+		presence.stop('user1', handler);
+		await jest.advanceTimersByTimeAsync(5200);
+		presence.listen('user1', handler);
+		await jest.advanceTimersByTimeAsync(500);
+
+		expect(mockSubscribe).toHaveBeenLastCalledWith('stream-user-presence', '', { added: ['user1'] });
+	});
+
+	it('does not drop a pending subscription when a status arrives during reconnect', async () => {
+		respondWith({});
+		presence.listen('user1', jest.fn());
+		await jest.advanceTimersByTimeAsync(500);
+		mockSubscribe.mockClear();
+		presence.resync();
+		presence.notify({ _id: 'user1', status: UserStatus.ONLINE });
+		await jest.advanceTimersByTimeAsync(500);
+
+		expect(mockSubscribe).toHaveBeenCalledWith('stream-user-presence', '', { added: ['user1'] });
+		expect(presence.store.get('user1')?.status).toBe(UserStatus.ONLINE);
+	});
+
+	it('does not replace a live update with an offline fallback from a delayed snapshot', async () => {
+		const pending = Promise.withResolvers<{ users: [] }>();
+		mockGet.mockReturnValueOnce(pending.promise);
+		presence.listen('user1', jest.fn());
+		await jest.advanceTimersByTimeAsync(500);
+		presence.notify({ _id: 'user1', status: UserStatus.AWAY });
+		pending.resolve({ users: [] });
+		await jest.advanceTimersByTimeAsync(0);
+
+		expect(presence.store.get('user1')?.status).toBe(UserStatus.AWAY);
+	});
+
+	it('flushes subscriptions while the user list keeps changing', async () => {
+		respondWith({ user1: UserStatus.ONLINE });
+		presence.listen('user1', jest.fn());
+		for (let i = 0; i < 10; i++) {
+			await jest.advanceTimersByTimeAsync(200);
+			presence.listen(`other${i}`, jest.fn());
+		}
+
+		expect(presence.store.get('user1')?.status).toBe(UserStatus.ONLINE);
+	});
 });

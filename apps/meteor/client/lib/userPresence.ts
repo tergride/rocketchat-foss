@@ -15,6 +15,10 @@ export class UserPresence {
 
 	private timer: ReturnType<typeof setTimeout> | undefined;
 
+	private retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+	private revision = 0;
+
 	private status: UserStatus = UserStatus.ONLINE;
 
 	private awayTime: number | undefined = 60_000;
@@ -44,11 +48,18 @@ export class UserPresence {
 
 	private readonly registerActivity = () => {
 		this.lastActivityAt = Date.now();
+		if (!this.idle) return;
+
 		this.idle = false;
-		this.setStatus(UserStatus.ONLINE);
+		this.setStatus.cancel();
+		void this.applyStatus(UserStatus.ONLINE);
 	};
 
 	private readonly setAway = () => {
+		if (!this.isIdle()) {
+			this.startTimer();
+			return;
+		}
 		this.idle = true;
 		this.setStatus(UserStatus.AWAY);
 	};
@@ -60,33 +71,40 @@ export class UserPresence {
 		return this.idle;
 	}
 
-	private readonly applyStatus = async (newStatus: UserStatus.ONLINE | UserStatus.AWAY, { force = false } = {}) => {
+	private readonly applyStatus = async (newStatus: UserStatus.ONLINE | UserStatus.AWAY, { force = false, retryDelay = 2000 } = {}) => {
 		if (!this.connected) {
 			return;
 		}
 
+		this.idle = newStatus === UserStatus.AWAY;
 		if (newStatus === this.status && !force) {
-			this.startTimer();
+			if (!this.idle) this.startTimer();
 			return;
 		}
 
+		clearTimeout(this.retryTimer);
+		const revision = ++this.revision;
+		// Record the transition before awaiting DDP. Activity can resume while the away call is still in flight.
+		this.status = newStatus;
 		if (this.user?.status !== newStatus && this.user?.statusDefault === newStatus) {
 			this.storeUser({ ...this.user, status: newStatus });
 		}
 
-		switch (newStatus) {
-			case UserStatus.ONLINE:
-				this.startTimer();
-				await this.goOnline();
-				break;
-
-			case UserStatus.AWAY:
-				this.stopTimer();
-				await this.goAway();
-				break;
+		if (newStatus === UserStatus.ONLINE) {
+			this.startTimer();
+		} else {
+			this.stopTimer();
 		}
 
-		this.status = newStatus;
+		const accepted = await (newStatus === UserStatus.ONLINE ? this.goOnline() : this.goAway()).catch(() => false);
+		if (accepted || revision !== this.revision || !this.connected) return;
+
+		this.retryTimer = setTimeout(() => {
+			void this.applyStatus(this.isIdle() ? UserStatus.AWAY : UserStatus.ONLINE, {
+				force: true,
+				retryDelay: Math.min(retryDelay * 2, 30000),
+			});
+		}, retryDelay);
 	};
 
 	private readonly setStatus = withDebouncing({ wait: 1000 })(this.applyStatus);
@@ -120,7 +138,7 @@ export class UserPresence {
 		const awayTime = enableAutoAway && !desktopDetectsIdle ? idleTimeLimit * 1000 : undefined;
 
 		this.user = user;
-		this.connected = connected;
+		this.connected = connected && !!user?._id && !isLoggingIn;
 		this.goOnline = useMethod('UserPresence:online');
 		this.goAway = useMethod('UserPresence:away');
 		this.storeUser = Users.use((state) => state.store);
@@ -174,17 +192,19 @@ export class UserPresence {
 
 		useEffect(() => {
 			this.awayTime = awayTime;
-
-			if (!connected) {
-				this.setStatus.cancel();
-				this.stopTimer();
+			if (!awayTime && !desktopDetectsIdle) this.idle = false;
+			if (this.connected) {
+				this.reassertPresence();
+			} else {
 				this.status = UserStatus.OFFLINE;
-				return;
 			}
 
-			if (!user?._id || isLoggingIn) return;
-
-			this.reassertPresence();
-		}, [connected, isLoggingIn, user?._id, awayTime]);
+			return () => {
+				this.revision++;
+				this.setStatus.cancel();
+				this.stopTimer();
+				clearTimeout(this.retryTimer);
+			};
+		}, [connected, isLoggingIn, user?._id, awayTime, desktopDetectsIdle]);
 	};
 }

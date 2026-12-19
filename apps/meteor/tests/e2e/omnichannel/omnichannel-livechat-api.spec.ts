@@ -12,6 +12,7 @@ import { createCustomField } from '../utils/omnichannel/custom-field';
 import { addAgentToDepartment, createDepartment } from '../utils/omnichannel/departments';
 import { createMonitor } from '../utils/omnichannel/monitors';
 import { createOrUpdateUnit } from '../utils/omnichannel/units';
+import { preserveSettings } from '../utils/preserveSettings';
 import { test, expect } from '../utils/test';
 
 // TODO: Use official widget typing once that is merged
@@ -820,7 +821,7 @@ test.describe('OC - Livechat API', () => {
 	});
 
 	test.describe('Widget Listeners', () => {
-		// Tests that listen to events from the widget, and check if they are being triggered
+		preserveSettings(['Livechat_offline_email', 'Livechat_enabled_when_agent_idle', 'Livechat_validate_offline_email']);
 
 		let poAuxContext: { page: Page; poHomeOmnichannel: HomeOmnichannel };
 		let poLiveChat: OmnichannelLiveChatEmbedded;
@@ -830,7 +831,9 @@ test.describe('OC - Livechat API', () => {
 		test.beforeAll(async ({ api }) => {
 			agent = await createAgent(api, 'user1');
 			expect((await api.post('/settings/Livechat_offline_email', { value: 'test@testing.com' })).status()).toBe(200);
-			await api.post('/settings/Livechat_enabled_when_agent_idle', { value: false });
+			await expect(await api.post('/settings/Livechat_enabled_when_agent_idle', { value: false })).toBeOK();
+			// Visitor addresses are synthetic. Do not rely on an external DNS resolver.
+			await expect(await api.post('/settings/Livechat_validate_offline_email', { value: false })).toBeOK();
 		});
 
 		test.beforeEach(async ({ browser }, testInfo) => {
@@ -842,7 +845,7 @@ test.describe('OC - Livechat API', () => {
 			poAuxContext = { page: pageCtx, poHomeOmnichannel: new HomeOmnichannel(pageCtx) };
 
 			// This is needed since the livechat will not react to online/offline status changes if already loaded in a page
-			if (testInfo.title === 'Expect onOfflineFormSubmit to trigger callback') {
+			if (testInfo.title === 'OC - Livechat API - onOfflineFormSubmit') {
 				await poAuxContext.poHomeOmnichannel.navbar.changeUserStatus('offline');
 			} else {
 				await poAuxContext.poHomeOmnichannel.navbar.changeUserStatus('online');
@@ -856,9 +859,8 @@ test.describe('OC - Livechat API', () => {
 			await page.close();
 		});
 
-		test.afterAll(async ({ api }) => {
+		test.afterAll(async () => {
 			await agent.delete();
-			await api.post('/settings/Livechat_enabled_when_agent_idle', { value: true });
 		});
 
 		test('OC - Livechat API - onChatMaximized & onChatMinimized', async () => {
@@ -985,10 +987,7 @@ test.describe('OC - Livechat API', () => {
 		test('OC - Livechat API - onOfflineFormSubmit', async () => {
 			const newVisitor = createFakeVisitor();
 
-			await poAuxContext.poHomeOmnichannel.navbar.changeUserStatus('offline');
 			await poAuxContext.poHomeOmnichannel.navbar.switchOmnichannelStatus('offline');
-
-			const watchForTrigger = page.waitForFunction(() => window.onOfflineFormSubmit === true);
 
 			await poLiveChat.page.reload();
 
@@ -1001,7 +1000,7 @@ test.describe('OC - Livechat API', () => {
 			await poLiveChat.openLiveChat();
 			await poLiveChat.sendMessage(newVisitor, true);
 
-			await watchForTrigger;
+			await page.waitForFunction(() => window.onOfflineFormSubmit === true);
 		});
 
 		test('OC - Livechat API - onWidgetHidden & onWidgetShown', async () => {

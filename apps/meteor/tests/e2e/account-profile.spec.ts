@@ -1,5 +1,6 @@
 import { faker } from '@faker-js/faker';
 
+import { BASE_URL } from './config/constants';
 import { Users } from './fixtures/userStates';
 import {
 	AccountAccessibility,
@@ -9,6 +10,7 @@ import {
 	AccountTokens,
 	HomeChannel,
 } from './page-objects';
+import { preserveSettings } from './utils/preserveSettings';
 import { setSettingValueById } from './utils/setSettingValueById';
 import { setUserPhones } from './utils/setUserPhones';
 import { test, expect } from './utils/test';
@@ -51,6 +53,8 @@ test.describe.serial('settings-account-profile', () => {
 		});
 
 		test.describe('Avatar', () => {
+			const original = preserveSettings(['SSRF_Allowlist', 'Accounts_AllowUserAvatarChange']);
+
 			test('should change avatar image by uploading file', async () => {
 				await poAccountProfile.inputImageFile.setInputFiles('./tests/e2e/fixtures/files/test-image.jpeg');
 				await poAccountProfile.btnSubmit.click();
@@ -58,25 +62,30 @@ test.describe.serial('settings-account-profile', () => {
 				await expect(poAccountProfile.userAvatarEditor).toHaveAttribute('src');
 			});
 
-			test('should change avatar image from url', async () => {
-				await poAccountProfile.inputAvatarLink.fill(
-					'https://raw.githubusercontent.com/RocketChat/Rocket.Chat.Artwork/master/Logos/2020/png/logo-horizontal-red.png',
-				);
+			test('should change avatar image from url', async ({ api, page }) => {
+				const image = new URL('/images/globe.png', BASE_URL);
+				if (image.hostname === 'localhost') {
+					image.hostname = '127.0.0.1';
+				}
+				await expect(await setSettingValueById(api, 'SSRF_Allowlist', `${original.SSRF_Allowlist},${image.host}`)).toBeOK();
+				await poAccountProfile.inputAvatarLink.fill(image.href);
 				await poAccountProfile.btnSetAvatarLink.click();
 
+				const saved = page.waitForResponse('**/api/v1/users.setAvatar');
 				await poAccountProfile.btnSubmit.click();
+				expect((await saved).ok()).toBe(true);
 				await expect(poAccountProfile.userAvatarEditor).toHaveAttribute('src');
 			});
 
 			test('should show inline error if the image url is not valid', async () => {
-				await poAccountProfile.inputAvatarLink.fill('https://invalidUrl');
+				await poAccountProfile.inputAvatarLink.fill('invalid url');
 				await poAccountProfile.btnSetAvatarLink.click();
 
 				await expect(poAccountProfile.errorInvalidUrl).toBeVisible();
 			});
 
 			test('should show inline error if url does not point to an image', async () => {
-				await poAccountProfile.inputAvatarLink.fill('https://google.com');
+				await poAccountProfile.inputAvatarLink.fill(new URL('/api/info', BASE_URL).href);
 				await poAccountProfile.btnSetAvatarLink.click();
 
 				await expect(poAccountProfile.errorInvalidUrl).toBeVisible();

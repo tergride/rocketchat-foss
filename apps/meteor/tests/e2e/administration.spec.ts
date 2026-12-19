@@ -1,19 +1,8 @@
 import { faker } from '@faker-js/faker';
 import type { IUser } from '@rocket.chat/apps-engine/definition/users';
 
-import { IS_EE } from './config/constants';
 import { Users } from './fixtures/userStates';
-import {
-	AdminUsers,
-	AdminPermissions,
-	AdminRooms,
-	AdminThirdPartyLogin,
-	AdminIntegrations,
-	AdminInfo,
-	AdminEngagement,
-	AdminMailer,
-} from './page-objects';
-import { AdminDeviceManagement } from './page-objects/admin-device-management';
+import { AdminUsers, AdminPermissions, AdminRooms, AdminThirdPartyLogin, AdminIntegrations, AdminInfo, AdminMailer } from './page-objects';
 import { ToastMessages } from './page-objects/fragments';
 import { createTargetChannel, setSettingValueById } from './utils';
 import { test, expect } from './utils/test';
@@ -35,38 +24,10 @@ test.describe.parallel('administration', () => {
 		});
 	});
 
-	test.describe('Engagement dashboard', () => {
-		test('Should show upsell modal', async ({ page }) => {
-			test.skip(IS_EE);
-			const poAdminEngagement = new AdminEngagement(page);
-			await poAdminEngagement.gotoExpecting(poAdminEngagement.upsellModal);
-
-			await expect(poAdminEngagement.upsellModal).toBeVisible();
-		});
-
-		test('Should show engagement dashboard', async ({ page }) => {
-			test.skip(!IS_EE);
-			await new AdminEngagement(page).goto();
-
-			await expect(page.locator('h1 >> text="Engagement"')).toBeVisible();
-		});
-	});
-
-	test.describe('Device management', () => {
-		test('Should show upsell modal', async ({ page }) => {
-			test.skip(IS_EE);
-			const poAdminDeviceManagement = new AdminDeviceManagement(page);
-			await poAdminDeviceManagement.gotoExpecting(poAdminDeviceManagement.upsellModal);
-
-			await expect(poAdminDeviceManagement.upsellModal).toBeVisible();
-		});
-
-		test('Should show device management page', async ({ page }) => {
-			test.skip(!IS_EE);
-			await new AdminDeviceManagement(page).goto();
-
-			await expect(page.locator('h1 >> text="Device management"')).toBeVisible();
-		});
+	test('does not advertise unavailable enterprise dashboards in FOSS', async ({ page }) => {
+		await new AdminInfo(page).goto();
+		await expect(page.getByRole('link', { name: 'Engagement', exact: true })).toHaveCount(0);
+		await expect(page.getByRole('link', { name: 'Device management', exact: true })).toHaveCount(0);
 	});
 
 	test.describe('Users', () => {
@@ -291,10 +252,9 @@ test.describe.parallel('administration', () => {
 			await poAdminPermissions.goto();
 		});
 
-		test('expect open upsell modal if not enterprise', async ({ page }) => {
-			test.skip(IS_EE);
-			await poAdminPermissions.btnCreateRole.click();
-			await expect(page.getByRole('dialog', { name: 'Custom roles' })).toBeVisible();
+		test('lists built-in roles without offering custom roles', async () => {
+			await expect(poAdminPermissions.openRoleByName('Moderator')).toBeVisible();
+			await expect(poAdminPermissions.btnCreateRole).toHaveCount(0);
 		});
 
 		test.describe('Users in role', () => {
@@ -310,7 +270,6 @@ test.describe.parallel('administration', () => {
 
 			test('admin should be able to get the owners of a room that wasnt created by him', async ({ page }) => {
 				await poAdminPermissions.openRoleByName('Owner').click();
-				await poAdminPermissions.btnUsersInRole.click();
 				await poAdminPermissions.inputRoom.fill(channelName);
 				await page.getByRole('option', { name: channelName }).click();
 
@@ -319,7 +278,6 @@ test.describe.parallel('administration', () => {
 
 			test('should add user1 as moderator of target channel', async ({ page }) => {
 				await poAdminPermissions.openRoleByName('Moderator').click();
-				await poAdminPermissions.btnUsersInRole.click();
 
 				await poAdminPermissions.inputRoom.fill(channelName);
 				await page.getByRole('option', { name: channelName }).click();
@@ -333,7 +291,6 @@ test.describe.parallel('administration', () => {
 
 			test('should remove user1 as moderator of target channel', async ({ page }) => {
 				await poAdminPermissions.openRoleByName('Moderator').click();
-				await poAdminPermissions.btnUsersInRole.click();
 
 				await poAdminPermissions.inputRoom.fill(channelName);
 				await page.getByRole('option', { name: channelName }).click();
@@ -342,9 +299,8 @@ test.describe.parallel('administration', () => {
 				await expect(page.locator('h3 >> text="No results found"')).toBeVisible();
 			});
 
-			test('should back to the permissions page', async ({ page }) => {
+			test('should return to the permissions page', async ({ page }) => {
 				await poAdminPermissions.openRoleByName('Moderator').click();
-				await poAdminPermissions.btnUsersInRole.click();
 				await poAdminPermissions.btnBack.click();
 
 				await expect(page.locator('h1 >> text="Permissions"')).toBeVisible();

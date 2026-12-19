@@ -170,6 +170,9 @@ describe('UserPresence', () => {
 		await jest.advanceTimersByTimeAsync(0);
 
 		expect(goAway).toHaveBeenCalledTimes(1);
+		document.dispatchEvent(new MouseEvent('mousemove'));
+		await jest.advanceTimersByTimeAsync(DEBOUNCE_WAIT);
+		expect(goOnline).toHaveBeenCalledTimes(1);
 	});
 
 	it('should keep a desktop user away when the desktop app reported them idle while disconnected', async () => {
@@ -367,5 +370,62 @@ describe('UserPresence', () => {
 		// and goes away again after a new idle period
 		await jest.advanceTimersByTimeAsync(IDLE_TIME_LIMIT_MS + DEBOUNCE_WAIT);
 		expect(goAway).toHaveBeenCalledTimes(2);
+	});
+
+	it('cancels the pending away transition when activity resumes just after the idle limit', async () => {
+		render();
+		await jest.advanceTimersByTimeAsync(IDLE_TIME_LIMIT_MS + DEBOUNCE_WAIT / 2);
+		document.dispatchEvent(new MouseEvent('mousemove'));
+		await jest.advanceTimersByTimeAsync(DEBOUNCE_WAIT);
+
+		expect(goAway).not.toHaveBeenCalled();
+		await goIdle();
+		expect(goAway).toHaveBeenCalledTimes(1);
+	});
+
+	it('returns online even when activity continues without a pause', async () => {
+		render();
+		await goIdle();
+		for (let i = 0; i < 20; i++) {
+			document.dispatchEvent(new MouseEvent('mousemove'));
+			await jest.advanceTimersByTimeAsync(200);
+		}
+
+		expect(goOnline).toHaveBeenCalledTimes(1);
+		expect(goAway).toHaveBeenCalledTimes(1);
+	});
+
+	it('reports activity while the previous away call is still pending', async () => {
+		const pending = Promise.withResolvers<boolean>();
+		goAway.mockReturnValueOnce(pending.promise);
+		render();
+		await goIdle();
+		document.dispatchEvent(new MouseEvent('mousemove'));
+		await jest.advanceTimersByTimeAsync(DEBOUNCE_WAIT);
+		pending.resolve(true);
+		await jest.advanceTimersByTimeAsync(0);
+
+		expect(goOnline).toHaveBeenCalledTimes(1);
+	});
+
+	it('retries a rejected transition and stops retrying after success', async () => {
+		goOnline.mockRejectedValueOnce(new Error('Connection lost'));
+		render();
+		await goIdle();
+		document.dispatchEvent(new MouseEvent('mousemove'));
+		await jest.advanceTimersByTimeAsync(10000);
+
+		expect(goOnline).toHaveBeenCalledTimes(2);
+	});
+
+	it('does not retry an obsolete away transition after returning online', async () => {
+		goAway.mockResolvedValueOnce(false);
+		render();
+		await goIdle();
+		document.dispatchEvent(new MouseEvent('mousemove'));
+		await jest.advanceTimersByTimeAsync(10000);
+
+		expect(goAway).toHaveBeenCalledTimes(1);
+		expect(goOnline).toHaveBeenCalledTimes(1);
 	});
 });

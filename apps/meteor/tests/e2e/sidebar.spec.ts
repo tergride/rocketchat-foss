@@ -70,10 +70,7 @@ test.describe.serial('Sidebar', () => {
 				await expect(poHomeChannel.navbar.btnDirectory).toBeFocused();
 			});
 
-			await test.step('move focus to marketplace button', async () => {
-				await page.keyboard.press('Tab');
-				await expect(poHomeChannel.navbar.btnMarketplace).toBeFocused();
-			});
+			await expect(poHomeChannel.navbar.btnMarketplace).toHaveCount(0);
 
 			await test.step('move focus to display button', async () => {
 				await page.keyboard.press('Tab');

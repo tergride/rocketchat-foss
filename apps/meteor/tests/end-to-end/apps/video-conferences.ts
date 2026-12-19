@@ -35,15 +35,11 @@ describe('Apps - Video Conferences', () => {
 		roomId = res.body.group._id;
 	});
 
-	after(() =>
-		Promise.all([cleanupApps(), deleteRoom({ type: 'p', roomId: roomId as string }), updateSetting('VideoConf_Default_Provider', '')]),
-	);
+	after(async () => {
+		await deleteRoom({ type: 'p', roomId: roomId as string });
+	});
 
 	describe('[With No App]', () => {
-		before(async () => {
-			await cleanupApps();
-		});
-
 		it('should fail to load capabilities', async () => {
 			await request
 				.get(api('video-conference.capabilities'))
@@ -79,6 +75,7 @@ describe('Apps - Video Conferences', () => {
 		});
 
 		after(async () => {
+			await cleanupApps();
 			await updateSetting('VideoConf_Default_Provider', '');
 			await updateSetting('Discussion_enabled', true);
 			if (!process.env.IS_EE) {

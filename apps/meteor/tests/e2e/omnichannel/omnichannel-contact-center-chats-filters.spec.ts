@@ -1,5 +1,6 @@
 import { faker } from '@faker-js/faker/locale/af_ZA';
 
+import { createAuxContext } from '../fixtures/createAuxContext';
 import { Users } from '../fixtures/userStates';
 import { OmnichannelContactCenterChats } from '../page-objects/omnichannel';
 import { setSettingValueById } from '../utils';
@@ -10,7 +11,8 @@ import { test, expect } from '../utils/test';
 test.use({ storageState: Users.user1.state });
 
 test.describe('OC - Contact Center - Chats', () => {
-	let conversations: Awaited<ReturnType<typeof createConversation>>[];
+	const conversations: Awaited<ReturnType<typeof createConversation>>[] = [];
+	let session: Awaited<ReturnType<typeof createAuxContext>>;
 	let agent: Awaited<ReturnType<typeof createAgent>>;
 
 	let poOmniChats: OmnichannelContactCenterChats;
@@ -23,17 +25,17 @@ test.describe('OC - Contact Center - Chats', () => {
 		expect((await setSettingValueById(api, 'Livechat_Routing_Method', 'Auto_Selection')).status()).toBe(200);
 	});
 
-	test.beforeAll(async ({ api }) => {
+	test.beforeAll(async ({ api, browser }) => {
 		agent = await createAgent(api, 'user1');
+		session = await createAuxContext(browser, Users.user1);
 
 		expect((await makeAgentAvailable(api, agent.data._id)).status()).toBe(200);
 	});
 
 	test.beforeAll(async ({ api }) => {
-		conversations = await Promise.all([
-			createConversation(api, { agentId: `user1`, visitorName: visitorA }),
-			createConversation(api, { agentId: `user1`, visitorName: visitorB }),
-		]);
+		for (const visitorName of [visitorA, visitorB]) {
+			conversations.push(await createConversation(api, { agentId: agent.data._id, visitorName }));
+		}
 	});
 
 	test.beforeEach(async ({ page }) => {
@@ -47,7 +49,9 @@ test.describe('OC - Contact Center - Chats', () => {
 	});
 
 	test.afterAll(async ({ api }) => {
-		await Promise.all([...conversations.map((conversation) => conversation.delete()), agent.delete()]);
+		await Promise.all(conversations.map((conversation) => conversation.delete()));
+		await session?.page.close();
+		await agent?.delete();
 		expect((await setSettingValueById(api, 'Livechat_Routing_Method', 'Auto_Selection')).status()).toBe(200);
 	});
 
@@ -65,8 +69,9 @@ test.describe('OC - Contact Center - Chats', () => {
 			await expect(page).toHaveURL('/omnichannel/current/chats/filters');
 			await poOmniChats.filters.inputFrom.fill(todayString);
 			await poOmniChats.filters.inputTo.fill(todayString);
+			const updated = page.waitForResponse('**/api/v1/livechat/rooms*');
 			await poOmniChats.filters.btnApply.click();
-			await page.waitForResponse('**/api/v1/livechat/rooms*');
+			expect((await updated).ok()).toBe(true);
 		});
 
 		await test.step('expect conversations to be visible', async () => {

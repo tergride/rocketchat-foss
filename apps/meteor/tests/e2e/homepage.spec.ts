@@ -52,9 +52,9 @@ test.describe.serial('homepage', () => {
 					await expect(adminPage.locator('div >> text="Admins may insert content html to be rendered in this white space."')).toBeVisible();
 				});
 
-				await test.step('expect both change visibility and show only custom content buttons to be disabled', async () => {
+				await test.step('expect the visibility switch to be disabled and the enterprise option to be absent', async () => {
 					await expect(adminPage.locator('role=button[name="Show to workspace"]')).toBeDisabled();
-					await expect(adminPage.locator('role=button[name="Show only this content"]')).toBeDisabled();
+					await expect(adminPage.getByRole('button', { name: 'Show only this content' })).toHaveCount(0);
 				});
 
 				await test.step('expect visibility tag to show "not visible"', async () => {
@@ -75,7 +75,7 @@ test.describe.serial('homepage', () => {
 
 				await test.step('expect correct state for card buttons', async () => {
 					await expect(adminPage.locator('role=button[name="Show to workspace"]')).not.toBeDisabled();
-					await expect(adminPage.locator('role=button[name="Show only this content"]')).toBeDisabled();
+					await expect(adminPage.getByRole('button', { name: 'Show only this content' })).toHaveCount(0);
 				});
 			});
 

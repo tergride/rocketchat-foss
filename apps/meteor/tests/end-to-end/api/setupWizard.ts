@@ -11,6 +11,15 @@ describe('[SetupWizard]', () => {
 	before((_t, done) => getCredentials(done));
 
 	describe('[/setupWizard.parameters]', () => {
+		let originalState: ISetting['value'];
+
+		before(async () => {
+			originalState = await getSettingValueById('Show_Setup_Wizard');
+			await updateSetting('Show_Setup_Wizard', 'pending');
+		});
+
+		after(async () => updateSetting('Show_Setup_Wizard', originalState));
+
 		it('should return the wizard parameters without authentication', async () => {
 			await request
 				.get(api('setupWizard.parameters'))
@@ -49,14 +58,7 @@ describe('[SetupWizard]', () => {
 		});
 
 		describe('when the setup wizard is already completed', () => {
-			let previousState: ISetting['value'];
-
-			before(async () => {
-				previousState = await getSettingValueById('Show_Setup_Wizard');
-				await updateSetting('Show_Setup_Wizard', 'completed');
-			});
-
-			after(async () => updateSetting('Show_Setup_Wizard', previousState));
+			before(async () => updateSetting('Show_Setup_Wizard', 'completed'));
 
 			it('should not expose the wizard parameters to unauthenticated requests', async () => {
 				await request

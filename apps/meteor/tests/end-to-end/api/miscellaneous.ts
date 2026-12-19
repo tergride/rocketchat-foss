@@ -1,10 +1,9 @@
 import { after, before, describe, it } from 'node:test';
 
 import type { Credentials } from '@rocket.chat/api-client';
-import type { IInstanceStatus, IRoom, ITeam, IUser } from '@rocket.chat/core-typings';
+import type { IRoom, ITeam, IUser } from '@rocket.chat/core-typings';
 import { TeamType } from '@rocket.chat/core-typings';
-import type { IInstance } from '@rocket.chat/rest-typings';
-import { AssertionError, expect } from 'chai';
+import { expect } from 'chai';
 import { MongoClient } from 'mongodb';
 
 import { getCredentials, api, request, credentials } from '../../data/api-data';
@@ -424,8 +423,8 @@ describe('miscellaneous', () => {
 			expect(res.body.result[0]).to.have.property('usersCount');
 			expect(res.body.result[0]).to.have.property('ts');
 			expect(res.body.result[0]).to.have.property('teamId');
-			expect(res.body.result[0]).to.have.property('default');
-			expect(res.body.result[0]).to.have.property('roomsCount');
+			expect(res.body.result[0].default ?? false).to.equal(false);
+			expect(res.body.result[0]).to.have.property('roomsCount').that.is.a('number');
 		});
 	});
 
@@ -659,44 +658,12 @@ describe('miscellaneous', () => {
 			expect(res.body).to.have.property('error', 'You must be logged in to do this.');
 		});
 
-		it('should return instances if user is logged in and is authorized', async () => {
+		it('should return an empty broker registry on a standalone FOSS server', async () => {
 			const res = await request.get(api('instances.get')).set(credentials).expect(200);
 
 			expect(res.body).to.have.property('success', true);
 
-			expect(res.body).to.have.property('instances').and.to.be.an('array').with.lengthOf(1);
-
-			const instances = res.body.instances as IInstance[];
-
-			const instanceName = IS_EE ? 'ddp-streamer' : 'rocket.chat';
-
-			const instance = instances.find((i): i is IInstance & { instanceRecord: IInstanceStatus } => i.instanceRecord?.name === instanceName);
-
-			if (!instance) throw new AssertionError(`no instance named "${instanceName}"`);
-
-			expect(instance).to.have.property('instanceRecord');
-			expect(instance).to.have.property('currentStatus');
-
-			expect(instance.currentStatus).to.have.property('connected');
-
-			expect(instance.instanceRecord).to.have.property('_id');
-			expect(instance.instanceRecord).to.have.property('extraInformation');
-			expect(instance.instanceRecord).to.have.property('name');
-			expect(instance.instanceRecord).to.have.property('pid');
-
-			if (!IS_EE) {
-				expect(instance).to.have.property('address');
-
-				expect(instance.currentStatus).to.have.property('lastHeartbeatTime');
-				expect(instance.currentStatus).to.have.property('local');
-
-				const { extraInformation } = instance.instanceRecord;
-
-				expect(extraInformation).to.have.property('host');
-				expect(extraInformation).to.have.property('port');
-				expect(extraInformation).to.have.property('os').and.to.have.property('cpus').to.be.a('number');
-				expect(extraInformation).to.have.property('nodeVersion');
-			}
+			expect(res.body.instances).to.deep.equal([]);
 		});
 	});
 

@@ -1,7 +1,9 @@
+import { BASE_URL } from './config/constants';
 import { createAuxContext } from './fixtures/createAuxContext';
 import { Users } from './fixtures/userStates';
 import { HomeChannel } from './page-objects';
-import { createTargetChannel, deleteChannel } from './utils';
+import { createTargetChannel, deleteChannel, setSettingValueById } from './utils';
+import { preserveSettings } from './utils/preserveSettings';
 import { expect, test } from './utils/test';
 
 test.describe.serial('Image Gallery', async () => {
@@ -122,12 +124,22 @@ test.describe.serial('Image Gallery', async () => {
 	});
 
 	test.describe('When sending an image as a link', () => {
-		const imageLink = 'https://raw.githubusercontent.com/RocketChat/Rocket.Chat.Artwork/master/Logos/2020/png/logo-horizontal-red.png';
+		const image = new URL('/images/globe.png', BASE_URL);
+		if (image.hostname === 'localhost') {
+			image.hostname = '127.0.0.1';
+		}
+		const original = preserveSettings(['API_EmbedSafePorts', 'API_EmbedIgnoredHosts', 'SSRF_Allowlist']);
 
-		test.beforeAll(async () => {
-			await poHomeChannel.content.sendMessage(imageLink);
+		test.beforeAll(async ({ api }) => {
+			const ignoredHosts = String(original.API_EmbedIgnoredHosts)
+				.split(',')
+				.filter((host) => host.trim() !== image.hostname);
+			await expect(await setSettingValueById(api, 'API_EmbedIgnoredHosts', ignoredHosts.join(','))).toBeOK();
+			await expect(await setSettingValueById(api, 'API_EmbedSafePorts', `${original.API_EmbedSafePorts},${image.port}`)).toBeOK();
+			await expect(await setSettingValueById(api, 'SSRF_Allowlist', `${original.SSRF_Allowlist},${image.host}`)).toBeOK();
+			await poHomeChannel.content.sendMessage(image.href);
 
-			await expect(poHomeChannel.content.lastUserMessage).toContainText(imageLink);
+			await expect(poHomeChannel.content.lastUserMessage).toContainText(image.href);
 
 			await poHomeChannel.content.lastUserMessage.locator('img.preview-image').click();
 		});

@@ -1,3 +1,5 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
 import { DEFAULT_USER_CREDENTIALS } from './config/constants';
 import { AccountSecurity, HomeChannel, Login } from './page-objects';
 import { test, expect } from './utils/test';
@@ -92,10 +94,19 @@ test.describe.serial('Forget session on window close setting', () => {
 				await poAccountSecurity.goto();
 				await poAccountSecurity.resetE2EEPassword();
 
-				await page.locator('role=button[name="Login"]').waitFor();
-
+				await poLogin.waitForDisplay();
 				await poLogin.login(e2eeUser.data.username, DEFAULT_USER_CREDENTIALS.password);
-				await expect(page.locator('role=heading[name="Welcome to Rocket.Chat"]')).toBeVisible();
+				const welcome = page.getByRole('heading', { name: 'Welcome to Rocket.Chat' });
+				const rateLimit = page.getByText(/too many requests.*wait (\d+) seconds before trying again/i);
+				await expect(welcome.or(rateLimit)).toBeVisible();
+				if (await rateLimit.isVisible()) {
+					// The preceding tab tests share this browser worker's login limit.
+					const seconds = Number((await rateLimit.innerText()).match(/wait (\d+) seconds/i)?.[1]);
+					expect(seconds).toBeLessThanOrEqual(10);
+					await delay((seconds + 1) * 1000);
+					await poLogin.login(e2eeUser.data.username, DEFAULT_USER_CREDENTIALS.password);
+				}
+				await expect(welcome).toBeVisible();
 				await expect(poHomeChannel.bannerSaveEncryptionPassword).toBeVisible();
 				await poHomeChannel.bannerSaveEncryptionPassword.click();
 

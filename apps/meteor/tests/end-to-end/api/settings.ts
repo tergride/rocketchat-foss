@@ -49,13 +49,13 @@ describe('[Settings]', () => {
 			const res = await request
 				.get(api('settings.public'))
 				.query({
-					_id: 'Site_Url,LDAP_Enable',
+					_id: 'Site_Url,Site_Name,LDAP_Enable',
 				})
 				.expect('Content-Type', 'application/json')
 				.expect(200);
 
 			expect(res.body).to.have.property('success').and.to.be.true;
-			expect(res.body).to.have.property('settings').and.to.be.an('array').and.to.have.lengthOf(2);
+			expect(res.body.settings.map(({ _id }: { _id: string }) => _id)).to.have.members(['Site_Url', 'Site_Name']);
 			expect(res.body).to.have.property('count').and.to.be.a('number').and.to.equal(2);
 		});
 		it('should return an empty response when requesting public settings with a broken _id param', async () => {
@@ -110,7 +110,7 @@ describe('[Settings]', () => {
 			it('should return unauthorized when not authenticated', async () => {
 				await request
 					.post(api('settings'))
-					.send({ settings: [{ _id: 'LDAP_Enable', value: false }] })
+					.send({ settings: [{ _id: 'Message_AllowEditing', value: false }] })
 					.expect(401);
 			});
 
@@ -126,7 +126,7 @@ describe('[Settings]', () => {
 				await request
 					.post(api('settings'))
 					.set(credentials)
-					.send({ settings: [{ _id: 'LDAP_Enable' }] })
+					.send({ settings: [{ _id: 'Message_AllowEditing' }] })
 					.expect(400);
 			});
 
@@ -146,13 +146,19 @@ describe('[Settings]', () => {
 				expect(await getSettingValueById(settingId)).to.equal(originalValue);
 			});
 
-			it('should successfully update multiple settings in a single request', async () => {
+			it('should successfully update multiple settings in a single request', async (t) => {
+				const editing = await getSettingValueById('Message_AllowEditing');
+				const volume = await getSettingValueById('Accounts_Default_User_Preferences_masterVolume');
+				t.after(async () => {
+					await updateSetting('Message_AllowEditing', editing);
+					await updateSetting('Accounts_Default_User_Preferences_masterVolume', volume);
+				});
 				await request
 					.post(api('settings'))
 					.set(credentials)
 					.send({
 						settings: [
-							{ _id: 'LDAP_Enable', value: false },
+							{ _id: 'Message_AllowEditing', value: false },
 							{ _id: 'Accounts_Default_User_Preferences_masterVolume', value: 50 },
 						],
 					})
@@ -162,7 +168,7 @@ describe('[Settings]', () => {
 					});
 
 				await request
-					.get(api('settings/LDAP_Enable'))
+					.get(api('settings/Message_AllowEditing'))
 					.set(credentials)
 					.expect(200)
 					.expect((res) => {
@@ -210,7 +216,7 @@ describe('[Settings]', () => {
 				await request
 					.post(api('settings'))
 					.set(credentials)
-					.send({ settings: [{ _id: 'LDAP_Enable', value: false }] })
+					.send({ settings: [{ _id: 'Message_AllowEditing', value: false }] })
 					.expect(400)
 					.expect((res) => {
 						expect(res.body).to.have.property('success', false);
@@ -244,7 +250,8 @@ describe('[Settings]', () => {
 				});
 		});
 
-		it('should fail returning a setting if user does NOT have the view-privileged-setting permission (GET)', async () => {
+		it('should fail returning a setting if user does NOT have the view-privileged-setting permission (GET)', async (t) => {
+			t.after(() => updatePermission('view-privileged-setting', ['admin']));
 			await updatePermission('view-privileged-setting', []);
 			await request
 				.get(api('settings/Site_Url'))
@@ -257,18 +264,21 @@ describe('[Settings]', () => {
 				});
 		});
 
-		it('should successfully set the value of a setting (POST)', async () => {
+		it('should successfully set the value of a setting (POST)', async (t) => {
+			const editing = await getSettingValueById('Message_AllowEditing');
+			t.after(() => updateSetting('Message_AllowEditing', editing));
 			await request
-				.post(api('settings/LDAP_Enable'))
+				.post(api('settings/Message_AllowEditing'))
 				.set(credentials)
 				.send({
-					value: false,
+					value: !editing,
 				})
 				.expect('Content-Type', 'application/json')
 				.expect(200)
 				.expect((res) => {
 					expect(res.body).to.have.property('success', true);
 				});
+			expect(await getSettingValueById('Message_AllowEditing')).to.equal(!editing);
 		});
 
 		it('should fail updating the value of a setting less than its minValue (POST)', async () => {
@@ -310,7 +320,7 @@ describe('[Settings]', () => {
 		it('should fail updating the value of a setting if user does NOT have the edit-privileged-setting permission (POST)', async () => {
 			await updatePermission('edit-privileged-setting', []);
 			await request
-				.post(api('settings/LDAP_Enable'))
+				.post(api('settings/Message_AllowEditing'))
 				.set(credentials)
 				.send({
 					value: false,
@@ -873,8 +883,9 @@ describe('[Settings]', () => {
 				await request.post(api('settings.addCustomOAuth')).send({ name: oauthName }).expect(401);
 			});
 
-			it('should fail when the "name" param is not provided', async () => {
-				await request.post(api('settings.addCustomOAuth')).set(credentials).send({}).expect(400);
+			it('should enforce the license before validating a missing name', async () => {
+				const res = await request.post(api('settings.addCustomOAuth')).set(credentials).send({}).expect(403);
+				expect(res.body).to.include({ success: false, errorType: 'error-action-not-allowed' });
 			});
 
 			it('should fail when the user does not have the add-oauth-service permission', async () => {
@@ -894,7 +905,7 @@ describe('[Settings]', () => {
 					.post(api('settings.addCustomOAuth'))
 					.set(credentials)
 					.send({ name: oauthName })
-					.expect(400)
+					.expect(403)
 					.expect((res) => {
 						expect(res.body).to.have.property('success', false);
 						expect(res.body).to.have.property('errorType', 'error-action-not-allowed');

@@ -1,4 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 
 import type { IUser } from '@rocket.chat/apps-engine/definition/users';
 import type { IIncomingMessage } from '@rocket.chat/core-typings';
@@ -9,14 +11,39 @@ import type { NextFunction } from 'connect';
 import { serveSvgAvatarInRequestedFormat, wasFallbackModified, setCacheAndDispositionHeaders, serveAvatarFile } from './utils';
 import { settings } from '../../settings';
 
-const handleExternalProvider = async (externalProviderUrl: string, username: string, res: ServerResponse): Promise<void> => {
-	const response = await fetch(externalProviderUrl.replace('{username}', username), {
-		ignoreSsrfValidation: false,
-		allowList: settings.get<string>('SSRF_Allowlist'),
-	});
-	response.headers.forEach((value, key) => res.setHeader(key, value));
-	response.body.pipe(res);
+const handleExternalProvider = async (
+	externalProviderUrl: string,
+	username: string,
+	req: IIncomingMessage,
+	res: ServerResponse,
+): Promise<void> => {
+	try {
+		const response = await fetch(externalProviderUrl.replace('{username}', username), {
+			ignoreSsrfValidation: false,
+			allowList: settings.get<string>('SSRF_Allowlist'),
+		});
+		if (response.ok && response.body) {
+			response.headers.forEach((value, key) => res.setHeader(key, value));
+			await pipeline(response.body, res);
+			return;
+		}
+		if (response.body instanceof Readable) {
+			response.body.destroy();
+		}
+	} catch {
+		if (res.destroyed || res.writableEnded) {
+			return;
+		}
+		if (res.headersSent) {
+			res.destroy();
+			return;
+		}
+	}
+
+	res.setHeader('Cache-Control', 'no-store');
+	serveSvgAvatarInRequestedFormat({ nameOrUsername: username, req, res });
 };
+
 // request /avatar/@name forces returning the svg
 export const userAvatarByUsername = async function (request: IncomingMessage, res: ServerResponse, next: NextFunction) {
 	const req = request as IIncomingMessage;
@@ -37,8 +64,7 @@ export const userAvatarByUsername = async function (request: IncomingMessage, re
 
 	const externalProviderUrl = settings.get<string>('Accounts_AvatarExternalProviderUrl');
 	if (externalProviderUrl) {
-		void handleExternalProvider(externalProviderUrl, requestUsername, res);
-		return;
+		return handleExternalProvider(externalProviderUrl, requestUsername, req, res);
 	}
 
 	const file = await Avatars.findOneByName(requestUsername);
@@ -109,8 +135,7 @@ export const userAvatarById = async function (request: IncomingMessage, res: Ser
 			return;
 		}
 
-		void handleExternalProvider(externalProviderUrl, user.username, res);
-		return;
+		return handleExternalProvider(externalProviderUrl, user.username, req, res);
 	}
 
 	const file = await Avatars.findOneByUserId(requestUserId);
