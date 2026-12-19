@@ -38,6 +38,9 @@ test.describe.serial('emoji', () => {
 			const customEmojiTab = poHomeChannel.getEmojiPickerTabByName('Custom');
 			await customEmojiTab.click();
 			await expect(customEmojiTab).toHaveAttribute('aria-selected', 'true');
+			const panel = poHomeChannel.dialogEmojiPicker.getByRole('tabpanel');
+			const customContent = panel.locator('.emojipicker--custom').or(panel.getByText('No emojis found', { exact: true }));
+			await expect(customContent.first()).toBeInViewport();
 			await poHomeChannel.composer.inputMessage.click(); // To close the emoji picker
 		});
 

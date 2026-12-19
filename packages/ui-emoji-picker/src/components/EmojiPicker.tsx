@@ -39,6 +39,7 @@ const EmojiPicker = ({ reference, onClose, onPickEmoji, onAddCustomEmoji }: Emoj
 
 	const ref = useRef<Element | null>(reference);
 	const virtuosoRef = useRef<VirtuosoHandle>(null);
+	const pendingLastRow = useRef<number | undefined>(undefined);
 	const emojiContainerRef = useRef<HTMLDivElement>(null);
 
 	const [isVisibleRef, isInputVisible] = useIsVisible();
@@ -190,7 +191,18 @@ const EmojiPicker = ({ reference, onClose, onPickEmoji, onAddCustomEmoji }: Emoj
 			return;
 		}
 
-		virtuosoRef.current?.scrollToIndex({ index: index > 0 ? index + 1 : 0 });
+		const row = index > 0 ? index + 1 : 0;
+		pendingLastRow.current = row === emojiListByCategory.length - 1 && category !== currentCategory ? row : undefined;
+		virtuosoRef.current?.scrollToIndex({ index: row });
+	};
+
+	const handleScrollEnd = () => {
+		// The first jump can stop at the old bottom before Virtuoso measures the newly mounted rows.
+		const row = pendingLastRow.current;
+		pendingLastRow.current = undefined;
+		if (row === emojiListByCategory.length - 1) {
+			virtuosoRef.current?.scrollIntoView({ index: row });
+		}
 	};
 
 	const handleGoToAddCustom = () => {
@@ -236,6 +248,7 @@ const EmojiPicker = ({ reference, onClose, onPickEmoji, onAddCustomEmoji }: Emoj
 							handleLoadMore={handleLoadMore}
 							handleSelectEmoji={handleSelectEmoji}
 							handleScroll={handleScroll}
+							handleScrollEnd={handleScrollEnd}
 						/>
 					)}
 				</EmojiPickerListArea>

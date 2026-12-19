@@ -1,5 +1,3 @@
-import { expect } from 'chai';
-
 import { convertSubObjectsIntoPaths } from './convertSubObjectsIntoPaths.js';
 
 describe('convertSubObjectsIntoPaths', () => {
@@ -7,7 +5,7 @@ describe('convertSubObjectsIntoPaths', () => {
 		const input = { a: 1, b: 2, c: 3 };
 		const expected = { a: 1, b: 2, c: 3 };
 
-		expect(convertSubObjectsIntoPaths(input)).to.deep.equal(expected);
+		expect(convertSubObjectsIntoPaths(input)).toStrictEqual(expected);
 	});
 
 	it('should flatten a nested object into paths', () => {
@@ -26,7 +24,7 @@ describe('convertSubObjectsIntoPaths', () => {
 			'b.d.e': 3,
 		};
 
-		expect(convertSubObjectsIntoPaths(input)).to.deep.equal(expected);
+		expect(convertSubObjectsIntoPaths(input)).toStrictEqual(expected);
 	});
 
 	it('should handle objects with array values', () => {
@@ -41,7 +39,7 @@ describe('convertSubObjectsIntoPaths', () => {
 			'b.c': [4, 5],
 		};
 
-		expect(convertSubObjectsIntoPaths(input)).to.deep.equal(expected);
+		expect(convertSubObjectsIntoPaths(input)).toStrictEqual(expected);
 	});
 
 	it('should handle deeply nested objects', () => {
@@ -62,14 +60,14 @@ describe('convertSubObjectsIntoPaths', () => {
 			'a.b.c.d.e.f': 6,
 		};
 
-		expect(convertSubObjectsIntoPaths(input)).to.deep.equal(expected);
+		expect(convertSubObjectsIntoPaths(input)).toStrictEqual(expected);
 	});
 
 	it('should handle an empty object', () => {
 		const input = {};
 		const expected = {};
 
-		expect(convertSubObjectsIntoPaths(input)).to.deep.equal(expected);
+		expect(convertSubObjectsIntoPaths(input)).toStrictEqual(expected);
 	});
 
 	it('should handle objects with mixed types of values', () => {
@@ -96,7 +94,7 @@ describe('convertSubObjectsIntoPaths', () => {
 			'd.g.h': 2,
 		};
 
-		expect(convertSubObjectsIntoPaths(input)).to.deep.equal(expected);
+		expect(convertSubObjectsIntoPaths(input)).toStrictEqual(expected);
 	});
 
 	it('should respect the parentPath parameter', () => {
@@ -112,7 +110,7 @@ describe('convertSubObjectsIntoPaths', () => {
 			'root.b.c': 2,
 		};
 
-		expect(convertSubObjectsIntoPaths(input, parentPath)).to.deep.equal(expected);
+		expect(convertSubObjectsIntoPaths(input, parentPath)).toStrictEqual(expected);
 	});
 
 	it('should not try to convert class instances', () => {
@@ -124,10 +122,9 @@ describe('convertSubObjectsIntoPaths', () => {
 		};
 
 		const converted = convertSubObjectsIntoPaths(input);
-		expect(converted).not.to.be.undefined;
-		expect(converted).to.have.keys(['a', 'b.c']);
+		expect(Object.keys(converted).sort()).toEqual(['a', 'b.c']);
 
-		expect(converted.a).to.be.a('Date');
-		expect(converted['b.c']).to.be.a('Date');
+		expect(converted.a).toBeInstanceOf(Date);
+		expect(converted['b.c']).toBeInstanceOf(Date);
 	});
 });

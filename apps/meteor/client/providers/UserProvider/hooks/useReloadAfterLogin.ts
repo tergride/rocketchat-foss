@@ -1,6 +1,6 @@
 import type { IUser } from '@rocket.chat/core-typings';
 import { useRouter } from '@rocket.chat/ui-contexts';
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 import { LegacyRoomManager } from '../../../lib/LegacyRoomManager';
 import { roomCoordinator } from '../../../lib/rooms/roomCoordinator';
@@ -9,7 +9,8 @@ export const useReloadAfterLogin = (user: IUser | null) => {
 	const usernameRef = useRef<string>(undefined);
 	const router = useRouter();
 
-	useEffect(() => {
+	// Clear the previous session before useOpenRoom subscribes to a cached room in a child effect.
+	useLayoutEffect(() => {
 		const isNewUser = !usernameRef.current && user?.username;
 		const usernameChanged = user?.username && usernameRef.current !== user.username;
 

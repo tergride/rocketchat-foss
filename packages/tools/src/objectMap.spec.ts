@@ -1,5 +1,3 @@
-import { expect } from 'chai';
-
 import { objectMap } from './objectMap.js';
 
 describe('objectMap', () => {
@@ -7,13 +5,13 @@ describe('objectMap', () => {
 		const input = { a: 1, b: 2, c: 3 };
 		const callback = ({ key, value }) => ({ key: key.toUpperCase(), value: value * 2 });
 		const expected = { A: 2, B: 4, C: 6 };
-		expect(objectMap(input, callback)).to.deep.equal(expected);
+		expect(objectMap(input, callback)).toStrictEqual(expected);
 	});
 	it('should filter out undefined results from callback', () => {
 		const input = { a: 1, b: 2, c: 3 };
 		const callback = ({ key, value }) => (value > 1 ? { key, value } : undefined);
 		const expected = { b: 2, c: 3 };
-		expect(objectMap(input, callback)).to.deep.equal(expected);
+		expect(objectMap(input, callback)).toStrictEqual(expected);
 	});
 	it('should map a nested object recursively', () => {
 		const input = {
@@ -35,13 +33,13 @@ describe('objectMap', () => {
 				},
 			},
 		};
-		expect(objectMap(input, callback, true)).to.deep.equal(expected);
+		expect(objectMap(input, callback, true)).toStrictEqual(expected);
 	});
 	it('should handle an empty object', () => {
 		const input = {};
 		const callback = ({ key, value }) => ({ key: `mapped_${key}`, value });
 		const expected = {};
-		expect(objectMap(input, callback)).to.deep.equal(expected);
+		expect(objectMap(input, callback)).toStrictEqual(expected);
 	});
 	it('should handle mixed value types in non-recursive mode', () => {
 		const input = {
@@ -57,7 +55,7 @@ describe('objectMap', () => {
 			C: true,
 			D: null,
 		};
-		expect(objectMap(input, callback)).to.deep.equal(expected);
+		expect(objectMap(input, callback)).toStrictEqual(expected);
 	});
 	it('should handle nested objects with mixed types recursively', () => {
 		const input = {
@@ -81,13 +79,13 @@ describe('objectMap', () => {
 				},
 			},
 		};
-		expect(objectMap(input, callback, true)).to.deep.equal(expected);
+		expect(objectMap(input, callback, true)).toStrictEqual(expected);
 	});
 	it('should not modify the original object', () => {
 		const input = { a: 1, b: 2 };
 		const original = { ...input };
 		const callback = ({ key, value }) => ({ key, value: value * 2 });
 		objectMap(input, callback);
-		expect(input).to.deep.equal(original);
+		expect(input).toStrictEqual(original);
 	});
 });

@@ -1,10 +1,8 @@
-import { useUserId, useSetting } from '@rocket.chat/ui-contexts';
+import { useSetting, useUser, useUserId } from '@rocket.chat/ui-contexts';
 import type { ReactNode } from 'react';
-import { useMemo } from 'react';
 
 import PasswordChangeCheck from './PasswordChangeCheck';
 import RegisterUsername from './RegisterUsername';
-import { useUserInfoQuery } from '../../../hooks/useUserInfoQuery';
 
 export type UsernameCheckProps = {
 	children: ReactNode;
@@ -17,30 +15,15 @@ export type UsernameCheckProps = {
 
 const UsernameCheck = ({ children, loadingElement }: UsernameCheckProps) => {
 	const userId = useUserId();
-	const { data: userData, isLoading } = useUserInfoQuery({ userId: userId || '' }, { enabled: !!userId });
-
+	const user = useUser();
 	const allowAnonymousRead = useSetting('Accounts_AllowAnonymousRead', false);
 
-	const shouldRegisterUsername = useMemo(() => {
-		const hasUserInCollection = !!userData?.user;
-		const hasUsername = !!userData?.user?.username;
-
-		if (!userId) {
-			return !allowAnonymousRead;
-		}
-
-		if (!hasUserInCollection) {
-			return true;
-		}
-
-		return !hasUsername;
-	}, [userData?.user, userId, allowAnonymousRead]);
-
-	if (isLoading) {
+	// Preload synchronizes /me. A second users.info request can be rate limited even for an existing account.
+	if (userId && user?._id !== userId) {
 		return loadingElement;
 	}
 
-	if (shouldRegisterUsername) {
+	if (userId ? !user?.username : !allowAnonymousRead) {
 		return <RegisterUsername />;
 	}
 

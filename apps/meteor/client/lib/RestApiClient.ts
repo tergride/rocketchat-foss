@@ -31,6 +31,39 @@ export const APIClient = new RestApiClient({
 
 APIClient.handleTwoFactorChallenge(invokeTwoFactorModal);
 
+// Startup waits for /me and has no subsequent login event to restart a throttled sync.
+// Retry once before the JSON error middleware discards the rate limit headers.
+APIClient.use(async (request, next) => {
+	const [endpoint, method, options] = request;
+	if (endpoint !== '/v1/me' || method !== 'GET') {
+		return next(...request);
+	}
+
+	const session = APIClient.getCredentials();
+	try {
+		return await next(...request);
+	} catch (error) {
+		if (!session || !(error instanceof Response) || error.status !== 429) {
+			throw error;
+		}
+
+		const reset = Number(error.headers.get('X-RateLimit-Reset'));
+		const serverTime = Date.parse(error.headers.get('Date') ?? '');
+		const delay = reset - (Number.isFinite(serverTime) ? serverTime : Date.now()) + 100;
+		if (!Number.isSafeInteger(reset) || reset <= 0 || delay > 2 ** 31 - 1) {
+			throw error;
+		}
+
+		await new Promise((resolve) => setTimeout(resolve, Math.max(1000, delay)));
+		const current = APIClient.getCredentials();
+		const sameSession = current?.['X-User-Id'] === session['X-User-Id'] && current['X-Auth-Token'] === session['X-Auth-Token'];
+		if (!sameSession || options?.signal?.aborted) {
+			throw error;
+		}
+		return next(...request);
+	}
+});
+
 /**
  * The original rest api code throws the Response object, which is very useful
  * for the client sometimes, if the developer wants to access more information about the error

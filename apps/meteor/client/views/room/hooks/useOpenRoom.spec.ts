@@ -1,5 +1,5 @@
 import { mockAppRoot } from '@rocket.chat/mock-providers';
-import { LayoutContext } from '@rocket.chat/ui-contexts';
+import { LayoutContext, useUser } from '@rocket.chat/ui-contexts';
 import { renderHook, waitFor } from '@testing-library/react';
 import { createElement, useContext, type ReactNode } from 'react';
 
@@ -7,11 +7,14 @@ import { useOpenRoom } from './useOpenRoom';
 import { createFakeRoom, createFakeSubscription } from '../../../../tests/mocks/data';
 import { LegacyRoomManager } from '../../../lib/LegacyRoomManager';
 import { RoomNotFoundError } from '../../../lib/errors/RoomNotFoundError';
+import { useReloadAfterLogin } from '../../../providers/UserProvider/hooks/useReloadAfterLogin';
 import { Rooms, Subscriptions } from '../../../stores';
 
 jest.mock('../../../lib/LegacyRoomManager', () => ({
-	LegacyRoomManager: { open: jest.fn(), close: jest.fn() },
+	LegacyRoomManager: { open: jest.fn(), close: jest.fn(), closeAllRooms: jest.fn() },
 }));
+
+jest.mock('../../../lib/rooms/roomCoordinator', () => ({ roomCoordinator: { getRouteNameIdentifier: () => 'p' } }));
 
 jest.mock('../../../lib/RoomManager', () => ({
 	RoomManager: { opened: null },
@@ -30,6 +33,34 @@ afterEach(() => {
 });
 
 describe('useOpenRoom', () => {
+	it('keeps the cached private room subscribed when resuming a session on its URL', async () => {
+		const rid = 'private-rid';
+		const name = 'private-group';
+		Subscriptions.state.store(createFakeSubscription({ t: 'p', name, rid, open: true }));
+		Rooms.state.store(createFakeRoom({ _id: rid, t: 'p', name }));
+
+		const active = new Set(['previous-room']);
+		jest.mocked(LegacyRoomManager.open).mockImplementationOnce((room) => {
+			active.add(room.rid);
+		});
+		jest.mocked(LegacyRoomManager.closeAllRooms).mockImplementationOnce(() => active.clear());
+
+		const ResumedSession = ({ children }: { children: ReactNode }) => {
+			useReloadAfterLogin(useUser());
+			return children;
+		};
+		const { result } = renderHook(() => useOpenRoom({ type: 'p', reference: name }), {
+			wrapper: mockAppRoot()
+				.withJohnDoe()
+				.withRouter({ getRouteName: () => 'group' })
+				.wrap((children) => createElement(ResumedSession, null, children))
+				.build(),
+		});
+
+		await waitFor(() => expect(result.current.isSuccess).toBe(true));
+		expect([...active]).toEqual([rid]);
+	});
+
 	describe('type-aware subscription cache lookup', () => {
 		it('resolves /channel/<name> to the channel even when a DM with the same name is cached', async () => {
 			const channelRid = 'channel-rid-abc';

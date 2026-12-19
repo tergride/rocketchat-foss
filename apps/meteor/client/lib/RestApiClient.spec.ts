@@ -16,6 +16,7 @@ class FakeResponse {
 	constructor(
 		private readonly body: unknown,
 		readonly status: number,
+		readonly headers: Pick<Headers, 'get'> = { get: () => null },
 	) {
 		this.ok = status >= 200 && status < 300;
 	}
@@ -52,6 +53,55 @@ describe('APIClient', () => {
 	beforeEach(() => {
 		clearStoredCredentials.mockClear();
 		mockLoginToken = 'token';
+	});
+
+	describe('rate-limited profile sync', () => {
+		const limited = { success: false, error: 'too many requests' };
+		const serverTime = Date.UTC(2026, 0, 1);
+		const headers: Record<string, string> = {
+			'Date': new Date(serverTime).toUTCString(),
+			'X-RateLimit-Reset': String(serverTime + 5000),
+		};
+		const refusal = new FakeResponse(limited, 429, { get: (name) => headers[name] ?? null }) as unknown as Response;
+
+		beforeEach(() => {
+			jest.useFakeTimers({ now: serverTime + 60_000 });
+			globalThis.fetch = jest.fn().mockResolvedValue(refusal);
+		});
+
+		afterEach(() => {
+			jest.useRealTimers();
+		});
+
+		it('waits for the server window even when the local clock is ahead', async () => {
+			const profile = { _id: 'user-id', username: 'alice' };
+			jest
+				.mocked(fetch)
+				.mockResolvedValueOnce(refusal)
+				.mockResolvedValueOnce(new FakeResponse(profile, 200) as unknown as Response);
+			const result = APIClient.get('/v1/me');
+			await jest.advanceTimersByTimeAsync(5000);
+			expect(fetch).toHaveBeenCalledTimes(1);
+			await jest.advanceTimersByTimeAsync(1000);
+			await expect(result).resolves.toEqual(profile);
+			expect(fetch).toHaveBeenCalledTimes(2);
+		});
+
+		it.each(['', 'replacement'])('does not retry after logout or a token change (%s)', async (token) => {
+			const result = APIClient.get('/v1/me');
+			await jest.advanceTimersByTimeAsync(1000);
+			mockLoginToken = token;
+			await Promise.all([expect(result).rejects.toEqual(limited), jest.advanceTimersByTimeAsync(6000)]);
+			expect(fetch).toHaveBeenCalledTimes(1);
+		});
+
+		it('propagates a second refusal and leaves other requests alone', async () => {
+			const result = APIClient.get('/v1/me');
+			await Promise.all([expect(result).rejects.toEqual(limited), jest.advanceTimersByTimeAsync(12_000)]);
+			expect(fetch).toHaveBeenCalledTimes(2);
+			await expect(APIClient.get('/v1/users.info', { userId: 'other' })).rejects.toEqual(limited);
+			expect(fetch).toHaveBeenCalledTimes(3);
+		});
 	});
 
 	it('ends the session when a mutation is rejected for its token', async () => {

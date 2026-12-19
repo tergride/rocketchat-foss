@@ -15,10 +15,11 @@ export type CategoriesResultProps = {
 	handleLoadMore: () => void;
 	handleSelectEmoji: (event: MouseEvent<HTMLElement>) => void;
 	handleScroll: (range: ListRange) => void;
+	handleScrollEnd: () => void;
 };
 
 const CategoriesResult = forwardRef<VirtuosoHandle, CategoriesResultProps>(function CategoriesResult(
-	{ items, customItemsLimit, handleLoadMore, handleSelectEmoji, handleScroll },
+	{ items, customItemsLimit, handleLoadMore, handleSelectEmoji, handleScroll, handleScrollEnd },
 	ref,
 ) {
 	const wrapper = useRef<HTMLDivElement>(null);
@@ -48,6 +49,7 @@ const CategoriesResult = forwardRef<VirtuosoHandle, CategoriesResultProps>(funct
 							wrapper.current.classList.add('pointer-none');
 						} else {
 							wrapper.current.classList.remove('pointer-none');
+							handleScrollEnd();
 						}
 					}}
 					itemContent={(_, item) => (
