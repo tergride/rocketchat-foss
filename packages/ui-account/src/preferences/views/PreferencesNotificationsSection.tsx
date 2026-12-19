@@ -149,7 +149,6 @@ const PreferencesNotificationsSection = ({
 						<FieldHint>{t('Receive_Login_Detection_Emails_Description')}</FieldHint>
 					</Field>
 				)}
-
 			</FieldGroup>
 		</AccordionItem>
 	);

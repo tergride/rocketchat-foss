@@ -36,7 +36,6 @@ export const useLicenseBase = <TData = LicenseDataType>({
 }) => {
 	const uid = useUserId();
 
-
 	const invalidateQueries = useInvalidateLicense();
 
 	const notify = useStream('notify-all');

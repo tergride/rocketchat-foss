@@ -1,4 +1,5 @@
 import { faker } from '@faker-js/faker';
+import type { Locator } from '@playwright/test';
 
 import { Users } from './fixtures/userStates';
 import { HomeChannel } from './page-objects';
@@ -12,29 +13,39 @@ test.use({ storageState: Users.admin.state });
 const TRANSPARENT_PIXEL =
 	'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
-const postAttachmentMessage = async (
-	api: BaseTest['api'],
-	channel: string,
-	{ text, collapsed }: { text: string; collapsed?: boolean },
-): Promise<void> => {
-	await api.post('/chat.postMessage', {
-		channel,
-		attachments: [{ title: 'GIPHY', text, image_url: TRANSPARENT_PIXEL, collapsed }],
-	});
-};
-
 const floodChannel = (api: BaseTest['api'], channel: string, count: number): Promise<unknown> =>
 	Promise.all(Array.from({ length: count }, () => api.post('/chat.postMessage', { channel, text: faker.lorem.paragraphs(2) })));
 
 test.describe.serial('Message Attachment Collapse', () => {
 	let poHomeChannel: HomeChannel;
 
-	const scrollUp = async (): Promise<void> => {
+	const postAttachmentMessage = async (
+		api: BaseTest['api'],
+		channel: string,
+		{ text, collapsed }: { text: string; collapsed?: boolean },
+	) => {
+		const response = await api.post('/chat.postMessage', {
+			channel,
+			attachments: [{ title: 'GIPHY', text, image_url: TRANSPARENT_PIXEL, collapsed }],
+		});
+		await expect(response).toBeOK();
+		const { message }: { message: { _id: string } } = await response.json();
+		const row = poHomeChannel.content.getMessageById(message._id);
+		await expect(row).toBeVisible();
+		return row;
+	};
+
+	const scrollBackTo = async (row: Locator): Promise<void> => {
 		const scroller = poHomeChannel.content.mainMessageListScroller;
 
-		await scroller.evaluate((el) => {
-			(el.firstElementChild as HTMLElement).scrollTop = 0;
-		});
+		// Moving straight to the top can scroll the target out of the virtualized list again.
+		await expect(async () => {
+			await scroller.evaluate((el) => {
+				const viewport = el.firstElementChild as HTMLElement;
+				viewport.scrollBy(0, -viewport.clientHeight * 0.75);
+			});
+			await expect(row).toBeInViewport({ timeout: 300 });
+		}).toPass({ intervals: [100], timeout: 25000 });
 	};
 
 	const waitForFloodToSettle = async (api: BaseTest['api'], channel: string): Promise<void> => {
@@ -61,51 +72,50 @@ test.describe.serial('Message Attachment Collapse', () => {
 
 		test('should collapse and re-expand an attachment on toggle click', async ({ api }) => {
 			const text = `attachment text ${faker.string.uuid()}`;
-			await postAttachmentMessage(api, targetChannel, { text });
+			const row = await postAttachmentMessage(api, targetChannel, { text });
 
-			await expect(poHomeChannel.content.mainMessageList.getByText(text)).toBeVisible();
+			await expect(row.getByText(text)).toBeVisible();
 
-			await poHomeChannel.content.mainMessageList.getByRole('button', { name: 'Collapse' }).last().click();
-			await expect(poHomeChannel.content.mainMessageList.getByText(text)).toBeHidden();
+			await row.getByRole('button', { name: 'Collapse' }).click();
+			await expect(row.getByRole('button', { name: 'Uncollapse' })).toBeVisible();
+			await expect(row.getByText(text)).toBeHidden();
 
-			await poHomeChannel.content.mainMessageList.getByRole('button', { name: 'Uncollapse' }).last().click();
-			await expect(poHomeChannel.content.mainMessageList.getByText(text)).toBeVisible();
+			await row.getByRole('button', { name: 'Uncollapse' }).click();
+			await expect(row.getByText(text)).toBeVisible();
 		});
 
 		test('should not affect a different message when one attachment is toggled', async ({ api }) => {
 			const textA = `attachment text A ${faker.string.uuid()}`;
 			const textB = `attachment text B ${faker.string.uuid()}`;
-			await postAttachmentMessage(api, targetChannel, { text: textA });
-			await postAttachmentMessage(api, targetChannel, { text: textB });
-
-			const messageA = poHomeChannel.content.messageListItems.filter({ hasText: textA });
-			const messageB = poHomeChannel.content.messageListItems.filter({ hasText: textB });
-
-			await expect(messageA).toBeVisible();
-			await expect(messageB).toBeVisible();
+			const messageA = await postAttachmentMessage(api, targetChannel, { text: textA });
+			const messageB = await postAttachmentMessage(api, targetChannel, { text: textB });
+			await expect(messageA.getByText(textA)).toBeVisible();
+			await expect(messageB.getByText(textB)).toBeVisible();
 
 			// Collapse only the most recent message's attachment (textB).
 			await messageB.getByRole('button', { name: 'Collapse' }).click();
+			await expect(messageB.getByRole('button', { name: 'Uncollapse' })).toBeVisible();
 
-			await expect(poHomeChannel.content.mainMessageList.getByText(textA)).toBeVisible();
-			await expect(poHomeChannel.content.mainMessageList.getByText(textB)).toBeHidden();
+			await expect(messageA.getByText(textA)).toBeVisible();
+			await expect(messageB.getByText(textB)).toBeHidden();
 		});
 
 		test('should keep a manually collapsed attachment collapsed after it is scrolled out of view and back', async ({ api }) => {
 			const text = `attachment text ${faker.string.uuid()}`;
-			await postAttachmentMessage(api, targetChannel, { text });
+			const row = await postAttachmentMessage(api, targetChannel, { text });
 
-			await expect(poHomeChannel.content.mainMessageList.getByText(text)).toBeVisible();
-			await poHomeChannel.content.mainMessageList.getByRole('button', { name: 'Collapse' }).last().click();
-			await expect(poHomeChannel.content.mainMessageList.getByText(text)).toBeHidden();
+			await expect(row.getByText(text)).toBeVisible();
+			await row.getByRole('button', { name: 'Collapse' }).click();
+			await expect(row.getByRole('button', { name: 'Uncollapse' })).toBeVisible();
+			await expect(row.getByText(text)).toBeHidden();
 
 			await floodChannel(api, targetChannel, 30);
 			await waitForFloodToSettle(api, targetChannel);
+			await expect(row).not.toBeInViewport();
 
-			await expect(async () => {
-				await scrollUp();
-				await expect(poHomeChannel.content.mainMessageList.getByText(text)).toBeHidden({ timeout: 1000 });
-			}).toPass();
+			await scrollBackTo(row);
+			await expect(row.getByRole('button', { name: 'Uncollapse' })).toBeVisible();
+			await expect(row.getByText(text)).toBeHidden();
 		});
 	});
 
@@ -129,27 +139,26 @@ test.describe.serial('Message Attachment Collapse', () => {
 
 		test('should render a new attachment collapsed by default', async ({ api }) => {
 			const text = `attachment text ${faker.string.uuid()}`;
-			await postAttachmentMessage(api, targetChannel, { text });
+			const row = await postAttachmentMessage(api, targetChannel, { text });
 
-			await expect(poHomeChannel.content.mainMessageList.getByRole('button', { name: 'Uncollapse' }).last()).toBeVisible();
-			await expect(poHomeChannel.content.mainMessageList.getByText(text)).toBeHidden();
+			await expect(row.getByRole('button', { name: 'Uncollapse' })).toBeVisible();
+			await expect(row.getByText(text)).toBeHidden();
 		});
 
 		test('should keep a manually expanded attachment expanded after it is scrolled out of view and back', async ({ api }) => {
 			const text = `attachment text ${faker.string.uuid()}`;
-			await postAttachmentMessage(api, targetChannel, { text });
+			const row = await postAttachmentMessage(api, targetChannel, { text });
 
-			await expect(poHomeChannel.content.mainMessageList.getByText(text)).toBeHidden();
-			await poHomeChannel.content.mainMessageList.getByRole('button', { name: 'Uncollapse' }).last().click();
-			await expect(poHomeChannel.content.mainMessageList.getByText(text)).toBeVisible();
+			await expect(row.getByText(text)).toBeHidden();
+			await row.getByRole('button', { name: 'Uncollapse' }).click();
+			await expect(row.getByText(text)).toBeVisible();
 
 			await floodChannel(api, targetChannel, 30);
 			await waitForFloodToSettle(api, targetChannel);
+			await expect(row).not.toBeInViewport();
 
-			await expect(async () => {
-				await scrollUp();
-				await expect(poHomeChannel.content.mainMessageList.getByText(text)).toBeVisible({ timeout: 1000 });
-			}).toPass();
+			await scrollBackTo(row);
+			await expect(row.getByText(text)).toBeVisible();
 		});
 	});
 
@@ -172,20 +181,20 @@ test.describe.serial('Message Attachment Collapse', () => {
 		test('should keep a quoted attachment collapse state independent from the original message it quotes', async ({ api }) => {
 			const text = `nested attachment text ${faker.string.uuid()}`;
 			const quoteReplyText = `quoting the attachment ${faker.string.uuid()}`;
-			await postAttachmentMessage(api, targetChannel, { text, collapsed: false });
+			const originalRow = await postAttachmentMessage(api, targetChannel, { text, collapsed: false });
 
-			await expect(poHomeChannel.content.mainMessageList.getByText(text)).toBeVisible();
+			await expect(originalRow.getByText(text)).toBeVisible();
 
-			await poHomeChannel.content.lastUserMessage.hover();
+			await originalRow.hover();
 			await poHomeChannel.content.btnQuoteMessage.click();
 			await poHomeChannel.content.sendMessage(quoteReplyText);
 
-			const originalRow = poHomeChannel.content.messageListItems.filter({ hasText: text, hasNotText: quoteReplyText });
 			const quoteRow = poHomeChannel.content.messageListItems.filter({ hasText: quoteReplyText });
 
 			// The original message's attachment is untouched by quoting it.
 			await expect(originalRow.getByText(text)).toBeVisible();
 
+			await expect(quoteRow.getByRole('button', { name: /^(Collapse|Uncollapse)$/ })).toBeVisible();
 			const quoteTextVisibleBeforeToggle = await quoteRow.getByText(text).isVisible();
 
 			// Toggling the ORIGINAL message's attachment must not affect the nested copy inside the quote.

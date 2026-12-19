@@ -23,6 +23,8 @@
 		"packages/{apps,apps-engine}/{client,definition,docs,server,lib}",
 		"packages/jest-presets/{client,server}/**",
 		"packages/node-poplib/**",
+		"packages/release-action/**",
+		"packages/release-changelog/**",
 		"packages/storybook-config/*.{d.ts,js}",
 		"scripts/**",
 		".github/**",
