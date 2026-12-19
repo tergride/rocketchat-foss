@@ -1,8 +1,12 @@
-# Rocket.Chat FOSS 9.1.0-r7
+# Rocket.Chat FOSS 9.1.0-r8
 
 Исходный код [Rocket.Chat 9.1.0](https://github.com/RocketChat/Rocket.Chat/tree/e206626ed35f1f72b23fc00418ae5054187b3340) с доработками интерфейса, русской локализации и службы статусов пользователей. Сборка работает без модулей Enterprise.
 
 [Dockerfile](Dockerfile) собирает сервер и веб-клиент. [Docker Compose](compose.yaml) запускает один экземпляр Rocket.Chat и MongoDB 8.0.40 с одноузловым набором реплик `rs0`.
+
+В r8 веб-клиент восстанавливает подписки DDP и обновляет статусы после ограничения частоты запросов. При входе он повторяет запрос профиля, если сервер вернул HTTP 429 и указал время сброса лимита. Также исправлен переход к пользовательским эмодзи.
+
+Если у вас уже есть архив образов и `compose.yaml` одного выпуска, переходите к разделу [Установка из архива](#установка-из-архива). Для работающего сервера начните с раздела [Обновление с r7](#обновление-с-r7).
 
 ## Требования
 
@@ -16,32 +20,51 @@
 
 ```sh
 docker compose config --quiet
-docker build --platform linux/amd64 --progress plain --tag local/rocketchat-foss:9.1.0-r7 .
+docker build --platform linux/amd64 --progress plain --tag local/rocketchat-foss:9.1.0-r8 .
 docker compose pull mongo
 ```
 
 Если чат будет работать на этой же машине, переходите к шагу 2.
 
-### Установка на сервер без доступа в интернет
+### Подготовка архива для установки без интернета
 
 На машине сборки присвойте образу MongoDB локальный тег и сохраните оба образа в архив.
 
 ```sh
 docker image tag mongo@sha256:409c6c0c62512e19f2b24460e17d5114ed147d555ef4b782d72c902cb816c81c local/rocketchat-mongo:8.0.40
-docker image save --output rocketchat-9.1.0-r7.tar local/rocketchat-foss:9.1.0-r7 local/rocketchat-mongo:8.0.40
+docker image save --output rocketchat-9.1.0-r8.tar local/rocketchat-foss:9.1.0-r8 local/rocketchat-mongo:8.0.40
 ```
 
-Скопируйте `rocketchat-9.1.0-r7.tar` и `compose.yaml` в один каталог на сервере. Сверьте SHA-256 архива на обеих машинах с помощью `sha256sum` в Linux или `Get-FileHash` в PowerShell. Загрузите образы на сервере.
+### Установка из архива
+
+Поместите `rocketchat-9.1.0-r8.tar` и `compose.yaml` в один каталог на сервере. Сверьте SHA-256 обоих файлов с контрольными суммами выпуска или с результатами на машине сборки. В Linux используйте `sha256sum`, в PowerShell — `Get-FileHash`. Загрузите образы на сервере.
 
 ```sh
-docker image load --input rocketchat-9.1.0-r7.tar
+docker image load --input rocketchat-9.1.0-r8.tar
 ```
 
-В файле `.env` рядом с `compose.yaml` укажите локальный образ MongoDB.
+При новой установке в файле `.env` рядом с `compose.yaml` укажите локальный образ MongoDB.
 
 ```dotenv
 MONGO_IMAGE=local/rocketchat-mongo:8.0.40
 ```
+
+Затем переходите к [настройке адреса чата](#2-настройте-адрес-чата).
+
+### Обновление с r7
+
+1. Создайте резервную копию MongoDB, загруженных файлов, действующего `compose.yaml` и `.env`. Оставьте образ r7 для отката.
+2. Соберите образ r8 или [загрузите его из архива](#установка-из-архива) в отдельном каталоге.
+3. В рабочем `compose.yaml` замените только `services.chat.image` на `local/rocketchat-foss:9.1.0-r8`. Сохраните имя проекта, тома и параметры подключения к MongoDB.
+
+Если MongoDB уже запущена и имеет статус `healthy`, выполните команды в рабочем каталоге проекта. Они обновят только чат. Начальные учётные данные администратора повторно задавать не нужно.
+
+```sh
+docker compose config --quiet
+docker compose up -d --no-deps --wait --wait-timeout 300 --pull never chat
+```
+
+Перейдите к [проверке установки](#4-проверьте-установку). Проверьте вход, доступ к старым сообщениям и вложениям, доставку нового сообщения и обновление статуса собеседника.
 
 ## 2. Настройте адрес чата
 
@@ -112,7 +135,7 @@ docker compose exec -T chat node -e "fetch('http://127.0.0.1:3000/api/info').the
 
 - У `mongo` и `chat` должен быть статус `healthy`. Сервис `mongo-init` после настройки `rs0` завершается с кодом `0`.
 - MongoDB должна вернуть `true`.
-- Последняя команда выводит версию Rocket.Chat, выпуск FOSS (`9.1.0-r7`) и адрес чата. Адрес должен совпадать с `ROOT_URL`.
+- Последняя команда без авторизации выводит сокращённую версию Rocket.Chat (`9.1`), выпуск FOSS (`9.1.0-r8`) и адрес чата. Сверяйте выпуск по полю `fossBuild`, а адрес — с `ROOT_URL`.
 - Compose проверяет `/readyz` и `/api/info`. При недоступной MongoDB, перегрузке или несовпадении адреса или версии три последовательные неудачные проверки переводят контейнер в `unhealthy`. Для проверки готовности на обратном прокси используйте `/readyz`.
 
 Если запуск не удался, проверьте журналы командой `docker compose logs --tail 80 chat mongo-init mongo`.
