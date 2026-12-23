@@ -61,6 +61,43 @@ describe('Publication', () => {
 		expect(session.listenerCount('close')).toBe(0);
 	});
 
+	it('shares one close listener across concurrent subscriptions and releases every callback', () => {
+		const external = jest.fn();
+		session.on('close', external);
+		const stop = jest.fn();
+		const subscriptions = Array.from({ length: 100 }, (_, i) => new Publication(session, { ...makeSubscription(), id: String(i) }));
+		subscriptions.forEach((sub) => sub.onStop(stop));
+
+		expect(session.listenerCount('close')).toBe(2);
+		subscriptions.slice(0, 25).forEach((sub) => sub.stop());
+		expect(session.listenerCount('close')).toBe(2);
+		expect(stop).toHaveBeenCalledTimes(25);
+		session.emit('close');
+		expect(stop).toHaveBeenCalledTimes(100);
+		expect(external).toHaveBeenCalledTimes(1);
+		expect(session.listenerCount('close')).toBe(1);
+		expect(session.subscriptions.size).toBe(0);
+	});
+
+	it('still releases the remaining publications if a stop callback throws on disconnect', () => {
+		const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+		try {
+			const other = new Publication(session, { ...makeSubscription(), id: 'other' });
+			const stop = jest.fn();
+			publication.onStop(() => {
+				throw new Error('stop error');
+			});
+			other.onStop(stop);
+			session.emit('close');
+			expect(error).toHaveBeenCalledTimes(1);
+			expect(stop).toHaveBeenCalledTimes(1);
+			expect(session.subscriptions.size).toBe(0);
+			expect(session.listenerCount('close')).toBe(0);
+		} finally {
+			error.mockRestore();
+		}
+	});
+
 	it('does not accumulate session close listeners across subscription churn', () => {
 		publication.stop();
 

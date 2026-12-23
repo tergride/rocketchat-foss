@@ -6,7 +6,6 @@ import type * as http from 'node:http';
 import type * as https from 'node:https';
 import stream from 'node:stream';
 import { finished } from 'node:stream/promises';
-import URL from 'node:url';
 import { isArrayBufferView } from 'node:util/types';
 
 import { hashLoginToken } from '@rocket.chat/account-utils';
@@ -36,6 +35,7 @@ import { i18n } from '../../../i18n';
 import { SystemLogger } from '../../../logger/system';
 import { roomCoordinator } from '../../../rooms/roomCoordinator';
 import { getURL } from '../../../utils/getURL';
+import { getUrlQuery } from '../../../utils/getUrlQuery';
 import { validateAndDecodeJWT, generateJWT } from '../../../utils/lib/JWTHelper';
 import { fileUploadIsValidContentType } from '../../../utils/restrictions';
 
@@ -447,9 +447,10 @@ export const FileUpload = {
 			return undefined;
 		}
 
-		const { query } = URL.parse(url, true);
-
-		let { rc_uid, rc_token } = query as Record<string, string | undefined>;
+		let { rc_uid, rc_token } = getUrlQuery(url);
+		if (Array.isArray(rc_uid) || Array.isArray(rc_token)) {
+			return undefined;
+		}
 
 		if (!rc_uid && headers.cookie) {
 			({ rc_uid, rc_token } = parseCookie(headers.cookie));
@@ -471,9 +472,11 @@ export const FileUpload = {
 			return true;
 		}
 
-		const { query } = URL.parse(url, true);
-
-		let { rc_uid, rc_token, rc_rid, rc_room_type } = query as Record<string, string | undefined>;
+		const query = getUrlQuery(url);
+		let { rc_uid, rc_token, rc_rid, rc_room_type } = query;
+		if (Array.isArray(rc_uid) || Array.isArray(rc_token) || Array.isArray(rc_rid) || Array.isArray(rc_room_type)) {
+			return false;
+		}
 		const { token } = query;
 
 		if (!rc_uid && headers.cookie) {

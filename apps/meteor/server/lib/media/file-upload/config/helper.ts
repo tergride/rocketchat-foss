@@ -1,8 +1,9 @@
 import type http from 'node:http';
-import URL from 'node:url';
+
+import { getUrlQuery } from '../../../utils/getUrlQuery';
 
 export const forceDownload = (req: http.IncomingMessage): boolean => {
-	const { query } = URL.parse(req.url || '', true);
+	const query = getUrlQuery(req.url);
 
 	const forceDownload = typeof query.download !== 'undefined';
 	if (forceDownload) {
@@ -13,7 +14,7 @@ export const forceDownload = (req: http.IncomingMessage): boolean => {
 };
 
 export const getContentDisposition = (req: http.IncomingMessage): string => {
-	const { query } = URL.parse(req.url || '', true);
+	const query = getUrlQuery(req.url);
 	if (query.contentDisposition === 'inline') {
 		return 'inline';
 	}

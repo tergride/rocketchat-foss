@@ -1,5 +1,4 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import url from 'node:url';
 
 import { validate } from '@rocket.chat/cas-validate';
 import type { ICredentialToken, RequiredField } from '@rocket.chat/core-typings';
@@ -9,6 +8,7 @@ import _ from 'underscore';
 import { logger } from './logger';
 import { settings } from '../../settings';
 import { getWorkspaceURL } from '../utils/getURL';
+import { getUrlQuery } from '../utils/getUrlQuery';
 
 const closePopup = function (res: ServerResponse): void {
 	res.writeHead(200, { 'Content-Type': 'text/html' });
@@ -27,8 +27,11 @@ const casTicket = function (req: IncomingMessageWithUrl, token: string, callback
 	}
 
 	// get ticket and validate.
-	const parsedUrl = url.parse(req.url, true);
-	const ticketId = parsedUrl.query.ticket as string;
+	const { ticket: ticketId } = getUrlQuery(req.url);
+	if (typeof ticketId !== 'string' || !ticketId) {
+		callback();
+		return;
+	}
 	const baseUrl = settings.get<string>('CAS_base_url');
 	const version = parseFloat(settings.get('CAS_version') ?? '1.0') as 1.0 | 2.0;
 	logger.debug({ msg: 'Using CAS_base_url', baseUrl });

@@ -121,6 +121,14 @@ describe('FileUpload', () => {
 	});
 
 	describe('requestCanAccessFiles', () => {
+		it('rejects repeated authentication parameters before resolving file permissions', async () => {
+			settingsGetMap.set('FileUpload_ProtectFiles', true);
+			const request = { headers: {}, url: '/file-upload/id/name?rc_uid=one&rc_uid=two&rc_token=t' };
+			expect(await FileUpload.getRequestUserId(request)).to.be.undefined;
+			expect(await FileUpload.requestCanAccessFiles(request)).to.be.false;
+			expect(roomCoordinatorStub.getRoomDirectives.called).to.be.false;
+		});
+
 		it('should allow access if FileUpload_ProtectFiles is false', async () => {
 			settingsGetMap.set('FileUpload_ProtectFiles', false);
 

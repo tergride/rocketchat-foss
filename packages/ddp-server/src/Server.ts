@@ -91,7 +91,7 @@ export class Server {
 	}
 
 	async subscribe(session: Session, packet: IPacket): Promise<void> {
-		if (session.ws.readyState !== WebSocket.OPEN) {
+		if (session.ws.readyState !== WebSocket.OPEN || session.subscriptions.has(packet.id)) {
 			return;
 		}
 		let publication: Publication | undefined;

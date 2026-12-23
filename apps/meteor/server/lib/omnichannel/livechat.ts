@@ -1,5 +1,3 @@
-import url from 'node:url';
-
 import jsdom from 'jsdom';
 import mem from 'mem';
 import { WebApp } from 'meteor/webapp';
@@ -48,8 +46,7 @@ WebApp.connectHandlers.use('/livechat', async (req, res, next) => {
 		return next();
 	}
 
-	const reqUrl = url.parse(req.url);
-	if (reqUrl.pathname !== '/') {
+	if (req.url.split(/[?#]/, 1)[0] !== '/') {
 		return next();
 	}
 
@@ -59,12 +56,12 @@ WebApp.connectHandlers.use('/livechat', async (req, res, next) => {
 	const domainWhiteListSetting = settings.get<string>('Livechat_AllowedDomainsList');
 	if (req.headers.referer && domainWhiteListSetting.trim()) {
 		const domainWhiteList = domainWhiteListSetting.split(',').map((domain) => domain.trim());
-		const referer = url.parse(req.headers.referer);
-		if (referer.host && !domainWhiteList.includes(referer.host)) {
+		const referer = URL.canParse(req.headers.referer) ? new URL(req.headers.referer) : undefined;
+		if (!referer || !['http:', 'https:'].includes(referer.protocol) || !domainWhiteList.includes(referer.host)) {
 			res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
 			return next();
 		}
-		res.setHeader('Content-Security-Policy', `frame-ancestors ${referer.protocol}//${referer.host}`);
+		res.setHeader('Content-Security-Policy', `frame-ancestors ${referer.origin}`);
 	} else {
 		// TODO need to remove inline scripts from this route to be able to enable CSP here as well
 		res.removeHeader('Content-Security-Policy');

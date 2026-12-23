@@ -1,10 +1,8 @@
-import QueryString from 'node:querystring';
-import URL from 'node:url';
-
 import type { MessageAttachment, IMessage, IUser, IOmnichannelRoom, IRoom } from '@rocket.chat/core-typings';
 import { isOmnichannelRoom, isQuoteAttachment } from '@rocket.chat/core-typings';
 
 import { createQuoteAttachment } from '../../../../lib/createQuoteAttachment';
+import { getUrlQuery } from '../../../lib/utils/getUrlQuery';
 
 const recursiveRemoveAttachments = (attachments: MessageAttachment, deep = 1, quoteChainLimit: number): MessageAttachment => {
 	if (attachments && isQuoteAttachment(attachments)) {
@@ -95,14 +93,7 @@ export class BeforeSaveJumpToMessage {
 		const linkedMessages = message.urls
 			.filter((item) => item.url.includes(config.siteUrl))
 			.map((item) => {
-				const urlObj = URL.parse(item.url);
-
-				// if the URL doesn't have query params (doesn't reference message) skip
-				if (!urlObj.query) {
-					return;
-				}
-
-				const { msg: msgId } = QueryString.parse(urlObj.query);
+				const { msg: msgId } = getUrlQuery(item.url);
 
 				if (typeof msgId !== 'string') {
 					return;

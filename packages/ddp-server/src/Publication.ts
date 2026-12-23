@@ -11,19 +11,31 @@ export class Publication extends EventEmitter implements IPublication {
 
 	connection: IPublication['connection'];
 
+	private static onSessionClose(this: Session): void {
+		for (const publication of this.subscriptions.values()) {
+			try {
+				publication.emit('stop', this, publication.packet);
+			} catch (error) {
+				console.error('Error stopping publication on disconnect:', error);
+			}
+		}
+	}
+
 	constructor(
 		public client: Session,
 		private packet: IPacket,
 	) {
 		super();
-		this.packet = packet;
+		if (!client.subscriptions.size) {
+			client.once('close', Publication.onSessionClose);
+		}
 		client.subscriptions.set(packet.id, this);
 
-		const onClientClose = () => this.emit('stop', this.client, this.packet);
-		client.once('close', onClientClose);
 		this.once('stop', () => {
-			client.removeListener('close', onClientClose);
 			client.subscriptions.delete(packet.id);
+			if (!client.subscriptions.size) {
+				client.removeListener('close', Publication.onSessionClose);
+			}
 		});
 
 		this._session = {

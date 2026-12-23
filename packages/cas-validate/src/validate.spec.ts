@@ -1,4 +1,12 @@
-import { getQueryPath } from './validate.js';
+import { getQueryPath, validate } from './validate.js';
+
+describe('CAS server URL', () => {
+	it('requires a valid HTTPS server before connecting', () => {
+		const options = { base_url: 'https://[invalid', version: 2 as const };
+		expect(() => validate(options, 'ticket', () => undefined)).toThrow('must be a valid url');
+		expect(() => validate({ ...options, base_url: 'http://example.org/cas' }, 'ticket', () => undefined)).toThrow('Only https');
+	});
+});
 
 describe('getQueryPath', () => {
 	it('should generate the correct query path without trailing slash', () => {

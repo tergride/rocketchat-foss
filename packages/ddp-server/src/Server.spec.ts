@@ -209,6 +209,20 @@ describe('Server subscriptions', () => {
 		]);
 	});
 
+	it('preserves the live publication on duplicate subscription IDs until unsubscribe', async () => {
+		const handler = jest.fn();
+		server.publish('messages', handler);
+		await server.subscribe(session, makeSubscription());
+		const first = session.subscriptions.get('test-id');
+		await server.subscribe(session, makeSubscription());
+		expect(session.subscriptions.get('test-id')).toBe(first);
+		expect(handler).toHaveBeenCalledTimes(1);
+		first?.stop();
+		await server.subscribe(session, makeSubscription());
+		expect(handler).toHaveBeenCalledTimes(2);
+		expect(session.listenerCount('close')).toBe(1);
+	});
+
 	it('keeps the original publication when the same name is registered again', async () => {
 		const original = jest.fn();
 		const replacement = jest.fn();

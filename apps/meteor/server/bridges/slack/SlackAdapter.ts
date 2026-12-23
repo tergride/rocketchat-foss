@@ -5,7 +5,6 @@
 // @ts-nocheck
 import http from 'node:http';
 import https from 'node:https';
-import url from 'node:url';
 
 import { Message, ClientSafeError } from '@rocket.chat/core-services';
 import type { IMessage } from '@rocket.chat/core-typings';
@@ -1277,10 +1276,10 @@ export default class SlackAdapter {
 	**/
 	// details, slackMessage.file.url_private_download, rocketUser, rocketChannel, new Date(parseInt(slackMessage.ts.split('.')[0]) * 1000), isImporting);
 	async uploadFileFromSlack(details, slackFileURL, rocketUser, rocketChannel, timeStamp, isImporting) {
-		const requestModule = /https/i.test(slackFileURL) ? https : http;
-		const parsedUrl = url.parse(slackFileURL, true);
-		parsedUrl.headers = { Authorization: `Bearer ${this.apiToken}` };
-		requestModule.get(parsedUrl, async (stream) => {
+		const parsedUrl = new URL(slackFileURL);
+		const requestModule = parsedUrl.protocol === 'https:' ? https : http;
+		const headers = { Authorization: `Bearer ${this.apiToken}` };
+		requestModule.get(parsedUrl, { headers }, async (stream) => {
 			const fileStore = FileUpload.getStore('Uploads');
 
 			const file = await fileStore.insert(details, stream);
