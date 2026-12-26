@@ -3,6 +3,7 @@ import { mockModel } from '@rocket.chat/models/testing';
 
 import { NotificationsModule } from './notifications.module';
 import { Streamer } from './streamer.module';
+import type { IPublication } from './types';
 
 jest.mock('@rocket.chat/core-services', () => ({
 	...jest.requireActual('@rocket.chat/core-services'),
@@ -11,9 +12,11 @@ jest.mock('@rocket.chat/core-services', () => ({
 	Settings: { get: jest.fn() },
 }));
 
+const mockLogError = jest.fn();
+
 jest.mock('@rocket.chat/logger', () => ({
 	Logger: jest.fn().mockReturnValue({
-		error: jest.fn(),
+		error: (...args: unknown[]) => mockLogError(...args),
 	}),
 }));
 
@@ -40,6 +43,7 @@ const subscriptionsModel = {
 	countByRoomIdAndUserId: jest.fn(),
 	findByRoomIdAndNotUserId: jest.fn(),
 };
+const roomsModel = { findOneById: jest.fn() };
 const usersModel = {
 	findOneById: jest.fn(),
 };
@@ -50,11 +54,14 @@ describe('NotificationsModule', () => {
 	beforeAll(() => {
 		mockModel('Subscriptions', subscriptionsModel);
 		mockModel('Users', usersModel);
+		mockModel('Rooms', roomsModel);
 	});
 
 	let notifications: NotificationsModule;
 
 	beforeEach(() => {
+		mockLogError.mockClear();
+		roomsModel.findOneById.mockReset();
 		jest.spyOn(api, 'broadcast').mockResolvedValue();
 		notifications = new NotificationsModule(TestStreamer as any, 'self');
 		notifications.configure();
@@ -64,25 +71,122 @@ describe('NotificationsModule', () => {
 		jest.restoreAllMocks();
 	});
 
-	it('does not attach rooms-changed listeners after the publication stops during the room lookup', async () => {
-		const stream = notifications.streamUser;
-		const on = jest.spyOn(stream, 'on');
-		const session = { userId: 'viewer', socket: { send: jest.fn() } };
-		const publication = {
-			_session: session as typeof session | null,
-			_isDeactivated: () => publication._session === null,
-			onStop: jest.fn(),
-		};
-		const toArray = jest.fn().mockResolvedValue([{ rid: 'room' }]);
-		subscriptionsModel.find.mockReturnValueOnce({ toArray });
+	describe('rooms-changed', () => {
+		const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-		stream.__emit('_afterPublish', stream, publication, 'viewer/rooms-changed');
-		expect(toArray).toHaveBeenCalledTimes(1);
-		publication._session = null;
-		await Promise.resolve();
+		function open() {
+			const stream = notifications.streamUser as unknown as Streamer<'notify-user'>;
+			let resolve!: (rooms: { rid: string }[]) => void;
+			let reject!: (error: Error) => void;
+			const rooms = new Promise<{ rid: string }[]>((accept, fail) => {
+				resolve = accept;
+				reject = fail;
+			});
+			subscriptionsModel.find.mockReturnValueOnce({ toArray: () => rooms });
+			const send = jest.fn();
+			const session = { userId: 'viewer', socket: { send } };
+			const onStop = jest.fn<void, [() => void]>();
+			const publication = {
+				_session: session as typeof session | null,
+				_isDeactivated: () => publication._session === null,
+				onStop,
+			};
+			const payload = jest.spyOn(stream, 'changedPayload');
+			stream.__emit('_afterPublish', stream, publication, 'viewer/rooms-changed');
+			const stop = () => {
+				publication._session = null;
+				for (const [callback] of onStop.mock.calls) callback();
+			};
+			return { stream, send, snapshot: { resolve, reject }, stop, payload };
+		}
 
-		expect(on).not.toHaveBeenCalled();
-		expect(publication.onStop).not.toHaveBeenCalled();
+		it('detaches immediately if stopped during the initial lookup', async () => {
+			const { stream, snapshot, stop } = open();
+			const on = jest.spyOn(stream, 'on');
+			stop();
+			snapshot.resolve([{ rid: 'room' }]);
+			await flush();
+			expect(on).not.toHaveBeenCalled();
+			expect(stream.listenerCount('viewer')).toBe(0);
+			expect(stream.listenerCount('room')).toBe(0);
+		});
+
+		it('keeps new memberships and ignores stale ones while the initial list loads', async () => {
+			const { stream, snapshot, send, stop } = open();
+			roomsModel.findOneById.mockResolvedValueOnce({ _id: 'new' });
+			stream.__emit('viewer', 'inserted', { rid: 'new' });
+			stream.__emit('viewer', 'removed', { rid: 'gone' });
+			roomsModel.findOneById.mockResolvedValueOnce({ _id: 'both' });
+			stream.__emit('viewer', 'inserted', { rid: 'both' });
+			snapshot.resolve([{ rid: 'gone' }, { rid: 'other' }, { rid: 'both' }]);
+			await flush();
+
+			expect(stream.listenerCount('gone')).toBe(0);
+			stream.__emit('new', 'updated', {});
+			stream.__emit('other', 'updated', {});
+			stream.__emit('both', 'updated', {});
+			expect(send).toHaveBeenCalledTimes(5);
+			stop();
+			expect(stream.listenerCount('new')).toBe(0);
+			expect(stream.listenerCount('other')).toBe(0);
+		});
+
+		it('registers a room only once for duplicate inserts', async () => {
+			const { stream, snapshot, send, stop } = open();
+			roomsModel.findOneById.mockResolvedValue({ _id: 'room' });
+			snapshot.resolve([]);
+			await flush();
+			stream.__emit('viewer', 'inserted', { rid: 'room' });
+			stream.__emit('viewer', 'inserted', { rid: 'room' });
+			await flush();
+			stream.__emit('room', 'updated', {});
+			expect(roomsModel.findOneById).toHaveBeenCalledTimes(1);
+			expect(send).toHaveBeenCalledTimes(2);
+			stop();
+		});
+
+		it('does not send a stale insert after leaving and rejoining the same room', async () => {
+			const { stream, snapshot, payload, stop } = open();
+			snapshot.resolve([]);
+			await flush();
+			const fresh = { _id: 'room', name: 'new' };
+			roomsModel.findOneById.mockResolvedValueOnce({ _id: 'room', name: 'old' }).mockResolvedValueOnce(fresh);
+			stream.__emit('viewer', 'inserted', { rid: 'room' });
+			stream.__emit('viewer', 'removed', { rid: 'room' });
+			stream.__emit('viewer', 'inserted', { rid: 'room' });
+			await flush();
+
+			expect(payload).toHaveBeenCalledTimes(1);
+			expect(payload).toHaveBeenCalledWith('stream-notify-user', 'id', { eventName: 'viewer/rooms-changed', args: ['inserted', fresh] });
+			stop();
+		});
+
+		it('handles lookup failures and missing rooms without sending invalid data', async () => {
+			const { stream, snapshot, send, stop } = open();
+			const failure = new Error('lookup failed');
+			snapshot.reject(failure);
+			await flush();
+			roomsModel.findOneById.mockRejectedValueOnce(failure).mockResolvedValueOnce(null).mockResolvedValueOnce({ _id: 'valid' });
+			for (const rid of ['failed', 'missing', 'valid']) {
+				stream.__emit('viewer', 'inserted', { rid });
+			}
+			await flush();
+
+			expect(mockLogError).toHaveBeenCalledTimes(2);
+			expect(send).toHaveBeenCalledTimes(1);
+			stop();
+		});
+	});
+
+	it.each([
+		['visitor', true],
+		['other', false],
+	])('reads the room once for a Livechat typing subscription (%s)', async (token, allowed) => {
+		const stream = notifications.streamRoom as unknown as Streamer<'notify-room'>;
+		roomsModel.findOneById.mockResolvedValue({ t: 'l', v: { token: 'visitor' } });
+
+		expect(await stream.isReadAllowed({} as IPublication, 'room/typing', [{ token }])).toBe(allowed);
+		expect(roomsModel.findOneById).toHaveBeenCalledTimes(1);
 	});
 
 	describe('notify-user allowWrite', () => {

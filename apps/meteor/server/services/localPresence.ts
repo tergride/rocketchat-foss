@@ -35,6 +35,8 @@ export class Presence extends ServiceClassInternal implements IPresence {
 
 	private stopWatchingBroadcast?: () => void;
 
+	private current = 0;
+
 	private peak = 0;
 
 	async initialize() {
@@ -138,15 +140,19 @@ export class Presence extends ServiceClassInternal implements IPresence {
 	async newConnection(uid?: string, session?: string) {
 		if (!uid || !session) return;
 		const sockets = this.sockets.get(uid) ?? new Map<string, UserStatus>();
+		if (!sockets.has(session)) {
+			this.current++;
+			this.peak = Math.max(this.peak, this.current);
+		}
 		sockets.set(session, UserStatus.ONLINE);
 		this.sockets.set(uid, sockets);
-		this.peak = Math.max(this.peak, this.getConnectionCount().current);
 		await this.refresh(uid);
 		return { uid, connectionId: session };
 	}
 
 	async removeConnection(uid?: string, session?: string) {
 		if (!uid || !session || !this.sockets.get(uid)?.delete(session)) return;
+		this.current--;
 		if (!this.sockets.get(uid)?.size) this.sockets.delete(uid);
 		await this.refresh(uid);
 		return { uid, session };
@@ -175,8 +181,7 @@ export class Presence extends ServiceClassInternal implements IPresence {
 	}
 
 	getConnectionCount() {
-		const current = [...this.sockets.values()].reduce((total, items) => total + items.size, 0);
-		return { current, max: this.peak };
+		return { current: this.current, max: this.peak };
 	}
 
 	getPeakConnections(reset = false) {
@@ -186,7 +191,7 @@ export class Presence extends ServiceClassInternal implements IPresence {
 	}
 
 	resetPeakConnections() {
-		this.peak = this.getConnectionCount().current;
+		this.peak = this.current;
 	}
 
 	toggleBroadcast(enabled: boolean) {

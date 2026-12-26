@@ -209,11 +209,7 @@ export class NotificationsModule {
 
 			// typing from livechat widget
 			if (extraData?.token) {
-				// TODO improve this to make a query 'v.token'
-				const room = await Rooms.findOneById<Pick<IOmnichannelRoom, 't' | 'v'>>(rid, {
-					projection: { 't': 1, 'v.token': 1 },
-				});
-				return !!room && room.t === 'l' && room.v.token === extraData.token;
+				return room.t === 'l' && room.v.token === extraData.token;
 			}
 
 			const user = await getCachedUserForPublication(this);
@@ -435,10 +431,7 @@ export class NotificationsModule {
 		this.streamRoles.allowRead('logged');
 
 		this.streamUser.on('_afterPublish', async (streamer, publication, eventName): Promise<void> => {
-			// after meteor 3.4.1 immediately after a disconnection session becomes null (which is not wrong)
-			// we were just not counting on this, session is _session so we actually should not use it
-			// now after any await, the session can potentially be null, so we need to check for that
-			if (!StreamerModule.isPublicationActive(publication)) {
+			if (!/rooms-changed/.test(eventName) || !StreamerModule.isPublicationActive(publication)) {
 				return;
 			}
 
@@ -447,27 +440,66 @@ export class NotificationsModule {
 				return;
 			}
 
-			if (/rooms-changed/.test(eventName)) {
-				// TODO: change this to serialize only once
-				const roomEvent = (...args: any[]): void => {
-					// TODO if receive a removed event could do => streamer.removeListener(rid, roomEvent);
-					const payload = streamer.changedPayload(streamer.subscriptionName, 'id', {
-						eventName: `${userId}/rooms-changed`,
-						args,
-					});
-					if (!payload) {
-						return;
-					}
-
-					// after meteor 3.4.1 immediately after a disconnection session becomes null (which is not wrong)
-					// we were just not counting on this, session is _session so we actually should not use it
-					// now after any await, the session can potentially be null, so we need to check for that
-					if (!StreamerModule.isPublicationActive(publication)) {
-						return;
-					}
+			const roomEvent = (...args: unknown[]): void => {
+				if (!StreamerModule.isPublicationActive(publication)) {
+					return;
+				}
+				const payload = streamer.changedPayload(streamer.subscriptionName, 'id', {
+					eventName: `${userId}/rooms-changed`,
+					args,
+				});
+				if (payload) {
 					publication._session.socket.send(payload);
-				};
+				}
+			};
 
+			const watched = new Map<string, symbol>();
+			let removedDuringLoad: Set<string> | undefined = new Set();
+			const watchRoom = (rid: string): symbol => {
+				const membership = Symbol();
+				watched.set(rid, membership);
+				streamer.on(rid, roomEvent);
+				return membership;
+			};
+
+			const userEvent = async (clientAction: string, { rid }: Partial<ISubscription> = {}): Promise<void> => {
+				if (!rid || !StreamerModule.isPublicationActive(publication)) {
+					return;
+				}
+				if (clientAction === 'removed') {
+					removedDuringLoad?.add(rid);
+					if (watched.delete(rid)) {
+						streamer.removeListener(rid, roomEvent);
+					}
+					return;
+				}
+				if (clientAction !== 'inserted' || watched.has(rid)) {
+					return;
+				}
+
+				const membership = watchRoom(rid);
+				try {
+					const room = await Rooms.findOneById(rid);
+					// Leaving and rejoining the same room invalidates the first lookup.
+					if (room && watched.get(rid) === membership) {
+						roomEvent('inserted', room);
+					}
+				} catch (err) {
+					logger.error({ msg: 'Failed to load a newly subscribed room', err });
+				}
+			};
+
+			// Listen before reading the snapshot so membership changes cannot fall between the two.
+			streamer.on(userId, userEvent);
+			publication.onStop(() => {
+				streamer.removeListener(userId, userEvent);
+				for (const rid of watched.keys()) {
+					streamer.removeListener(rid, roomEvent);
+				}
+				watched.clear();
+			});
+
+			try {
 				const subscriptions = await Subscriptions.find<Pick<ISubscription, 'rid'>>(
 					{ 'u._id': userId },
 					{ projection: { rid: 1 } },
@@ -475,36 +507,15 @@ export class NotificationsModule {
 				if (!StreamerModule.isPublicationActive(publication)) {
 					return;
 				}
-
-				subscriptions.forEach(({ rid }) => {
-					streamer.on(rid, roomEvent);
-				});
-
-				const userEvent = async (clientAction: string, { rid }: Partial<ISubscription> = {}): Promise<void> => {
-					if (!rid) {
-						return;
+				for (const { rid } of subscriptions) {
+					if (!watched.has(rid) && !removedDuringLoad.has(rid)) {
+						watchRoom(rid);
 					}
-
-					switch (clientAction) {
-						case 'inserted':
-							subscriptions.push({ rid });
-							streamer.on(rid, roomEvent);
-
-							// after a subscription is added need to emit the room again
-							roomEvent('inserted', await Rooms.findOneById(rid));
-							break;
-
-						case 'removed':
-							streamer.removeListener(rid, roomEvent);
-							break;
-					}
-				};
-				streamer.on(userId, userEvent);
-
-				publication.onStop(() => {
-					streamer.removeListener(userId, userEvent);
-					subscriptions.forEach(({ rid }) => streamer.removeListener(rid, roomEvent));
-				});
+				}
+			} catch (err) {
+				logger.error({ msg: 'Failed to load room subscriptions', err });
+			} finally {
+				removedDuringLoad = undefined;
 			}
 		});
 

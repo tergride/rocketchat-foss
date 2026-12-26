@@ -27,20 +27,20 @@ export function getCachedUserForPublication(publication: IPublication): Promise<
 
 	const userPromise = Users.findOneById<CachedUser>(userId, { projection: CACHE_PROJECTION });
 
-	const timeout = setTimeout(() => {
-		invalidate(userId);
-	}, CACHE_TIMEOUT);
+	// A previous lookup can settle after invalidation and a new lookup for the same user.
+	const invalidateIfCurrent = (): void => {
+		if (cacheByUserId.get(userId) === entry) {
+			invalidate(userId);
+		}
+	};
+	const entry = { user: userPromise, timeout: setTimeout(invalidateIfCurrent, CACHE_TIMEOUT) };
+	cacheByUserId.set(userId, entry);
 
-	cacheByUserId.set(userId, { user: userPromise, timeout });
-
-	userPromise.then(
-		(user: CachedUser | null) => {
-			if (!user) {
-				invalidate(userId);
-			}
-		},
-		() => invalidate(userId),
-	);
+	userPromise.then((user) => {
+		if (!user) {
+			invalidateIfCurrent();
+		}
+	}, invalidateIfCurrent);
 
 	return userPromise;
 }
