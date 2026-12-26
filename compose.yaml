@@ -46,7 +46,7 @@ services:
         throw new Error("MongoDB has no primary");
 
   chat:
-    image: local/rocketchat-foss:9.1.0-r10
+    image: local/rocketchat-foss:9.1.0-r11
     pull_policy: never
     init: true
     restart: unless-stopped

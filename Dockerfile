@@ -115,10 +115,12 @@ for (const name of maps) {
   fs.copyFileSync(dir + name, output);
 }
 MAPS
+node --test /home/node/src/scripts/release-bundle.test.mjs
+node /home/node/src/scripts/release-bundle.mjs
 BUNDLE
 
 FROM nodebase AS server
-ARG FOSS_RELEASE=9.1.0-r10
+ARG FOSS_RELEASE=9.1.0-r11
 LABEL org.opencontainers.image.title="Rocket.Chat FOSS" \
       org.opencontainers.image.version="${FOSS_RELEASE}" \
       org.opencontainers.image.base.revision="e206626ed35f1f72b23fc00418ae5054187b3340"
@@ -129,5 +131,16 @@ RUN mkdir -p /app/uploads && chown node:node /app/uploads
 COPY --from=build /tmp/release/bundle/ /app/bundle/
 USER node
 WORKDIR /app/bundle
+RUN <<'CHECK'
+set -eu
+size=$(du -sb /app/bundle | cut -f1)
+echo "Release bundle: $size bytes"
+test "$size" -lt 800000000
+test -s main.js
+test -s LICENSE
+test -s programs/server/assets/app/vite-manifest.json
+cd programs/server/npm/node_modules
+node -e 'for (const name of ["ws", "isolated-vm", "sodium-native", "sharp", "promise.allsettled"]) require("./" + name)'
+CHECK
 EXPOSE 3000
 CMD ["node", "main.js"]
