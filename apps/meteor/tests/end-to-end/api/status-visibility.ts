@@ -7,15 +7,17 @@ import { expect } from 'chai';
 
 import { sleep } from '../../../lib/utils/sleep';
 import { api, credentials, getCredentials, request } from '../../data/api-data';
-import { updateEESetting } from '../../data/permissions.helper';
+import { getSettingValueById, updateSetting } from '../../data/permissions.helper';
+import { openPresence } from '../../data/presence.helper';
 import { createRoom, deleteRoom } from '../../data/rooms.helper';
 import { createTeam, deleteTeam } from '../../data/teams.helper';
 import { password } from '../../data/user';
 import { createUser, deleteUser, login, setUserStatus } from '../../data/users.helper';
 import { withTimeout } from '../../data/utils';
-import { IS_EE } from '../../e2e/config/constants';
 
-(IS_EE ? describe : describe.skip)('[Status Visibility] (Enterprise Only)', () => {
+describe('[Status Visibility]', () => {
+	const sessions: Awaited<ReturnType<typeof openPresence>>[] = [];
+	const initialSettings = new Map<string, boolean>();
 	let hider: IUser & { username: string };
 	let viewer: IUser & { username: string };
 	let bystander: IUser & { username: string };
@@ -36,6 +38,24 @@ import { IS_EE } from '../../e2e/config/constants';
 		return body.status;
 	};
 
+	const changeHiddenStatus = async () => {
+		const userId = bystander._id;
+		const message = 'private-status';
+		await request.post(api('users.setStatus')).set(bystanderCredentials).send({ status: UserStatus.BUSY, message }).expect(200);
+		expect(await statusSeenBy(bystanderCredentials, userId)).to.equal(UserStatus.BUSY);
+		for (const auth of [viewerCredentials, hiderCredentials]) {
+			const { body } = await request.get(api('users.getStatus')).set(auth).query({ userId }).expect(200);
+			expect(body.status).to.equal(UserStatus.OFFLINE);
+			expect(body).not.to.have.property('statusSource');
+			expect(body).not.to.have.property('statusExpiresAt');
+			const { body: presence } = await request.get(api('users.getPresence')).set(auth).query({ userId }).expect(200);
+			expect(presence.presence).to.equal(UserStatus.OFFLINE);
+			const { body: info } = await request.get(api('users.info')).set(auth).query({ userId }).expect(200);
+			expect(info.user.status).to.equal(UserStatus.OFFLINE);
+			expect(info.user).not.to.have.property('statusText');
+		}
+	};
+
 	const setAdminDenied = (userId: string, usernames: string[], data?: Record<string, unknown>, overrideCredentials = credentials) =>
 		request
 			.post(api('users.update'))
@@ -45,8 +65,10 @@ import { IS_EE } from '../../e2e/config/constants';
 	before((_t, done) => getCredentials(done));
 
 	before(async () => {
-		await updateEESetting('Accounts_StatusVisibility_Admin_Enabled', true);
-		await updateEESetting('Accounts_StatusVisibility_Enabled', true);
+		for (const id of ['Accounts_UserStatus_Enabled', 'Accounts_StatusVisibility_Admin_Enabled', 'Accounts_StatusVisibility_Enabled']) {
+			initialSettings.set(id, Boolean(await getSettingValueById(id)));
+			await updateSetting(id, true);
+		}
 
 		[hider, viewer, bystander] = (await Promise.all([
 			createUser({ joinDefaultChannels: false }),
@@ -60,6 +82,10 @@ import { IS_EE } from '../../e2e/config/constants';
 			login(bystander.username, password),
 		]);
 
+		// In FOSS, REST logins alone do not open a presence session.
+		for (const auth of [hiderCredentials, viewerCredentials, bystanderCredentials]) {
+			sessions.push(await openPresence(auth));
+		}
 		await setUserStatus(hiderCredentials, UserStatus.ONLINE);
 
 		await request
@@ -76,11 +102,15 @@ import { IS_EE } from '../../e2e/config/constants';
 	});
 
 	after(async () => {
-		await Promise.all([deleteRoom({ type: 'c', roomId: channel._id }), deleteRoom({ type: 'p', roomId: group._id })]);
-		await deleteTeam(credentials, team.name);
-		await Promise.all([deleteUser(hider), deleteUser(viewer), deleteUser(bystander)]);
-		await updateEESetting('Accounts_StatusVisibility_Enabled', false);
-		await updateEESetting('Accounts_StatusVisibility_Admin_Enabled', false);
+		for (const session of sessions) session.close();
+		try {
+			if (channel) await deleteRoom({ type: 'c', roomId: channel._id });
+			if (group) await deleteRoom({ type: 'p', roomId: group._id });
+			if (team) await deleteTeam(credentials, team.name);
+			await Promise.all([hider, viewer, bystander].filter(Boolean).map((user) => deleteUser(user)));
+		} finally {
+			for (const [id, value] of [...initialSettings].reverse()) await updateSetting(id, value);
+		}
 	});
 
 	describe('[/rooms.membersOrderedByRole]', () => {
@@ -397,10 +427,9 @@ import { IS_EE } from '../../e2e/config/constants';
 				});
 		});
 
-		it('should refuse a status change from a disabled user', async () => {
+		it('allows a private status change while the administrator hides the user', async () => {
 			await setPresenceDisabled(bystander._id, true).expect(200);
-
-			await request.post(api('users.setStatus')).set(bystanderCredentials).send({ status: UserStatus.BUSY }).expect(400);
+			await changeHiddenStatus();
 		});
 
 		it('should refuse a user turning their own status off', async () => {
@@ -431,10 +460,13 @@ import { IS_EE } from '../../e2e/config/constants';
 				});
 		});
 
-		it('should restore the real status once the admin re-enables it', async () => {
+		it('reveals the last chosen status only after the administrator restores visibility', async () => {
+			await setPresenceDisabled(bystander._id, true).expect(200);
+			await setUserStatus(bystanderCredentials, UserStatus.BUSY).expect(200);
+			expect(await statusSeenBy(viewerCredentials, bystander._id)).to.equal(UserStatus.OFFLINE);
 			await setPresenceDisabled(bystander._id, false).expect(200);
 
-			expect(await statusSeenBy(viewerCredentials, bystander._id)).to.be.equal(UserStatus.ONLINE);
+			expect(await statusSeenBy(viewerCredentials, bystander._id)).to.equal(UserStatus.BUSY);
 		});
 
 		it('should apply a status message sent in the same save that re-enables the status', async () => {
@@ -488,11 +520,11 @@ import { IS_EE } from '../../e2e/config/constants';
 		before(async () => {
 			await setUserStatus(bystanderCredentials, UserStatus.ONLINE);
 			await request.post(api('users.setStatus')).set(viewerCredentials).send({ status: UserStatus.BUSY, message: 'own-status' });
-			await updateEESetting('Accounts_UserStatus_Enabled', false);
+			await updateSetting('Accounts_UserStatus_Enabled', false);
 		});
 
 		after(async () => {
-			await updateEESetting('Accounts_UserStatus_Enabled', true);
+			await updateSetting('Accounts_UserStatus_Enabled', true);
 			await setUserStatus(viewerCredentials, UserStatus.BUSY);
 		});
 
@@ -553,9 +585,7 @@ import { IS_EE } from '../../e2e/config/constants';
 				});
 		});
 
-		it('should refuse a status change from anyone', async () => {
-			await request.post(api('users.setStatus')).set(bystanderCredentials).send({ status: UserStatus.BUSY }).expect(400);
-		});
+		it('keeps status changes private when presence is disabled for the workspace', changeHiddenStatus);
 
 		it('should not order users.list by the real status it redacts', async () => {
 			const { body } = await request
@@ -733,11 +763,11 @@ import { IS_EE } from '../../e2e/config/constants';
 		before(async () => {
 			await setUserStatus(hiderCredentials, UserStatus.ONLINE);
 			await setAdminDenied(hider._id, [viewer.username]).expect(200);
-			await updateEESetting('Accounts_StatusVisibility_Admin_Enabled', false);
+			await updateSetting('Accounts_StatusVisibility_Admin_Enabled', false);
 		});
 
 		after(async () => {
-			await updateEESetting('Accounts_StatusVisibility_Admin_Enabled', true);
+			await updateSetting('Accounts_StatusVisibility_Admin_Enabled', true);
 			await setAdminDenied(hider._id, []).expect(200);
 		});
 
@@ -778,7 +808,7 @@ import { IS_EE } from '../../e2e/config/constants';
 				.send({ data: { statusVisibilityDenied: [viewer.username] } })
 				.expect(200);
 
-			await updateEESetting('Accounts_StatusVisibility_Admin_Enabled', true);
+			await updateSetting('Accounts_StatusVisibility_Admin_Enabled', true);
 
 			await request
 				.get(api('users.info'))
@@ -789,15 +819,15 @@ import { IS_EE } from '../../e2e/config/constants';
 					expect(res.body.user.settings?.preferences?.statusVisibilityDenied ?? []).to.be.an('array').that.is.empty;
 				});
 
-			await updateEESetting('Accounts_StatusVisibility_Admin_Enabled', false);
+			await updateSetting('Accounts_StatusVisibility_Admin_Enabled', false);
 		});
 
 		it('should still hide everyone when the workspace turned the user status off', async () => {
-			await updateEESetting('Accounts_UserStatus_Enabled', false);
+			await updateSetting('Accounts_UserStatus_Enabled', false);
 
 			expect(await statusSeenBy(viewerCredentials, hider._id)).to.be.equal(UserStatus.OFFLINE);
 
-			await updateEESetting('Accounts_UserStatus_Enabled', true);
+			await updateSetting('Accounts_UserStatus_Enabled', true);
 		});
 	});
 });

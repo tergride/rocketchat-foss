@@ -80,3 +80,46 @@ test('links identical files without changing paths, content or existing links', 
 	assert.deepEqual(readFileSync(b), data);
 	assert.deepEqual(compactModules(root), { removed: 0, linked: 0, bytesSaved: 0 });
 });
+
+function esbuildFixture(t, { different = false, mode = 0o755 } = {}) {
+	const { root, put } = fixture(t);
+	const data = Buffer.alloc(8192, 42);
+	const apps = '@rocket.chat/apps/node_modules/';
+	const platform = '@esbuild/linux-x64/bin/esbuild';
+	const standalone = put(platform, data, 0o755);
+	const launcher = put('esbuild/bin/esbuild', data, 0o755);
+	const nested = put(apps + 'esbuild/bin/esbuild', different ? Buffer.alloc(data.length, 41) : data, mode);
+	const alias = join(root, 'esbuild/node_modules', platform);
+	const nestedAlias = join(root, apps, platform);
+	for (const [file, link] of [[launcher, alias], [nested, nestedAlias]]) {
+		mkdirSync(dirname(link), { recursive: true });
+		linkSync(file, link);
+	}
+	return { root, data, standalone, launcher, alias, nested, nestedAlias };
+}
+
+test('joins matching esbuild pairs once and leaves the independent platform binary alone', (t) => {
+	const { root, data, standalone, launcher, alias, nested, nestedAlias } = esbuildFixture(t);
+	const inode = (path) => statSync(path, { bigint: true }).ino;
+	assert.deepEqual(compactModules(root), { removed: 0, linked: 2, bytesSaved: data.length });
+	for (const path of [launcher, alias, nested, nestedAlias]) {
+		assert.equal(inode(path), inode(launcher));
+		assert.deepEqual(readFileSync(path), data);
+	}
+	assert.notEqual(inode(standalone), inode(launcher));
+	assert.deepEqual(compactModules(root), { removed: 0, linked: 0, bytesSaved: 0 });
+});
+
+test('does not split existing groups or merge distinct esbuild binaries', (t) => {
+	const cases = [{ different: true }, { extraLink: true }, { missing: true }];
+	if (process.platform !== 'win32') cases.push({ mode: 0o644 });
+	for (const options of cases) {
+		const { root, launcher, nested, nestedAlias } = esbuildFixture(t, options);
+		if (options.extraLink) linkSync(nested, join(root, 'other'));
+		if (options.missing) rmSync(nestedAlias);
+		const before = statSync(nested, { bigint: true }).ino;
+		assert.equal(compactModules(root).linked, 0);
+		assert.equal(statSync(nested, { bigint: true }).ino, before);
+		assert.notEqual(statSync(launcher, { bigint: true }).ino, before);
+	}
+});

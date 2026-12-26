@@ -100,9 +100,15 @@ test -s "$server/assets/app/vite-manifest.json"
 node -e 'require("./bundle/programs/server/npm/node_modules/promise.allsettled")'
 cp /home/node/src/LICENSE bundle/LICENSE
 mkdir /tmp/release
+packages="$server/npm/node_modules/@rocket.chat"
 tar --exclude='*.d.ts' --exclude='*.js.map' --exclude='*.mjs.map' --exclude='*.d.ts.map' \
     --exclude="$server/npm/node_modules/typescript" --exclude="$server/npm/node_modules/@typescript" \
     --exclude="$server/npm/node_modules/@rocket.chat/fuselage/test" --exclude="$server/npm/node_modules/@rocket.chat/i18n/src" \
+    --exclude="$packages/apps/tests" --exclude="$packages/apps-engine/tests" \
+    --exclude="$packages/apps/base-runtime/src/*/tests" --exclude="$packages/apps/base-runtime/dist/*/tests" \
+    --exclude="$packages/api-client/__tests__" --exclude="$packages/ddp-client/__tests__" --exclude="$packages/jwt/__tests__" \
+    --exclude="$packages/message-parser/tests" --exclude="$packages/server-fetch/tests" \
+    --exclude="$packages/core-services/tests" --exclude="$packages/ui-client/tests" \
     -cf - bundle | tar -xf - -C /tmp/release
 # Meteor loads only the maps listed in program.json at startup.
 node <<'MAPS'
@@ -122,7 +128,7 @@ node /home/node/src/scripts/release-bundle.mjs
 BUNDLE
 
 FROM nodebase AS server
-ARG FOSS_RELEASE=9.1.0-r15
+ARG FOSS_RELEASE=9.1.0-r16
 LABEL org.opencontainers.image.title="Rocket.Chat FOSS" \
       org.opencontainers.image.version="${FOSS_RELEASE}" \
       org.opencontainers.image.base.revision="e206626ed35f1f72b23fc00418ae5054187b3340"
