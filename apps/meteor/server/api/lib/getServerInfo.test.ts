@@ -1,61 +1,72 @@
-import { before, beforeEach, describe, it } from 'node:test';
+import { beforeEach, describe, it } from 'node:test';
 
 import { expect } from 'chai';
 import proxyquire from 'proxyquire';
 import sinon from 'sinon';
 
-const hasAllPermissionAsyncMock = sinon.stub();
-const getCachedSupportedVersionsTokenMock = sinon.stub();
+const Info = { version: '9.1.0', build: { date: 'fixture' } };
+const minimumClientVersions = { desktop: '4.0.0' };
+const hasPermission = sinon.stub();
+const cachedToken = sinon.stub();
+const load = proxyquire.noCallThru();
+const { getTrimmedServerVersion } = load('./getTrimmedServerVersion', { '../../../rocketchat.info': { Info } });
+const { getServerInfo }: typeof import('./getServerInfo') = load('./getServerInfo', {
+	'./getTrimmedServerVersion': { getTrimmedServerVersion },
+	'../../../rocketchat.info': { Info, minimumClientVersions },
+	'../../community': { License: { getWorkspaceUrl: () => 'https://example.invalid', getHashedWorkspaceUrl: () => 'hash' } },
+	'../../lib/authorization/hasPermission': { hasPermissionAsync: hasPermission },
+	'../../lib/cloud/supportedVersionsToken/supportedVersionsToken': {
+		getCachedSupportedVersionsToken: cachedToken,
+		wrapPromise: (promise: Promise<string>) =>
+			promise.then(
+				(result) => ({ success: true, result }),
+				() => ({ success: false }),
+			),
+	},
+	'../../settings': { settings: new Map([['Cloud_Workspace_Id', 'workspace']]) },
+});
 
-// #ToDo: Fix those tests in a separate PR
-describe.skip('#getServerInfo()', () => {
-	let getServerInfo: any;
-
-	before(() => {
-		const { getServerInfo: importedGetServerInfo } = proxyquire.noCallThru().load('./getServerInfo', {
-			'../../../rocketchat.info': {
-				Info: {
-					version: '3.0.1',
-				},
-			},
-			'../../lib/authorization/hasPermission': {
-				hasPermissionAsync: hasAllPermissionAsyncMock,
-			},
-			'../../lib/cloud/supportedVersionsToken/supportedVersionsToken': {
-				getCachedSupportedVersionsToken: getCachedSupportedVersionsTokenMock,
-			},
-			'../../settings': {
-				settings: new Map(),
-			},
-		});
-
-		getServerInfo = importedGetServerInfo;
-	});
-
+describe('#getServerInfo()', () => {
 	beforeEach(() => {
-		hasAllPermissionAsyncMock.reset();
-		getCachedSupportedVersionsTokenMock.reset();
+		hasPermission.reset();
+		cachedToken.reset();
+		cachedToken.resolves(undefined);
 	});
 
-	it('should return only the version (without the patch info) when the user is not present', async () => {
-		expect(await getServerInfo(undefined)).to.be.eql({ version: '3.0' });
+	it('exposes the public build and minimum versions without internal build details', async () => {
+		expect(await getServerInfo()).to.deep.equal({
+			version: '9.1',
+			minimumClientVersions,
+			fossBuild: process.env.FOSS_RELEASE || '9.1.0-lab',
+			workspaceUrl: 'https://example.invalid',
+			hashedWorkspaceUrl: 'hash',
+			cloudWorkspaceId: 'workspace',
+		});
+		sinon.assert.notCalled(hasPermission);
 	});
 
-	it('should return only the version (without the patch info) when the user present but they dont have permission', async () => {
-		hasAllPermissionAsyncMock.resolves(false);
-		expect(await getServerInfo('userId')).to.be.eql({ version: '3.0' });
+	it('keeps build details private without view-statistics', async () => {
+		hasPermission.resolves(false);
+		const result = await getServerInfo('user');
+		sinon.assert.calledOnceWithExactly(hasPermission, 'user', 'view-statistics');
+		expect(result.version).to.equal('9.1');
+		expect(result).not.to.have.property('info');
 	});
 
-	it('should return the info object + the supportedVersions from the cloud when the request to the cloud was a success', async () => {
-		const signedJwt = 'signedJwt';
-		hasAllPermissionAsyncMock.resolves(true);
-		getCachedSupportedVersionsTokenMock.resolves(signedJwt);
-		expect(await getServerInfo('userId')).to.be.eql({ info: { version: '3.0.1', supportedVersions: signedJwt } });
+	it('returns the exact version and signed compatibility information to an authorized caller', async () => {
+		hasPermission.resolves(true);
+		cachedToken.resolves('fixture');
+		const result = await getServerInfo('admin');
+		expect(result.version).to.equal(Info.version);
+		expect(result.info).to.deep.equal(Info);
+		expect(result.supportedVersions).to.deep.equal({ signed: 'fixture' });
 	});
 
-	it('should return the info object ONLY from the cloud when the request to the cloud was NOT a success', async () => {
-		hasAllPermissionAsyncMock.resolves(true);
-		getCachedSupportedVersionsTokenMock.rejects();
-		expect(await getServerInfo('userId')).to.be.eql({ info: { version: '3.0.1' } });
+	it('still returns local build details if the compatibility lookup fails', async () => {
+		hasPermission.resolves(true);
+		cachedToken.rejects(new Error('offline'));
+		const result = await getServerInfo('admin');
+		expect(result.info).to.deep.equal(Info);
+		expect(result).not.to.have.property('supportedVersions');
 	});
 });

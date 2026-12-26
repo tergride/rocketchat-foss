@@ -33858,7 +33858,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"virtua@npm:^0.49.3":
+"virtua@npm:0.49.3":
   version: 0.49.3
   resolution: "virtua@npm:0.49.3"
   peerDependencies:
@@ -33879,6 +33879,30 @@ __metadata:
     vue:
       optional: true
   checksum: 10/15e1f365b5544c3d4beaf2546b9caa8b2bd314c635857d95fc44d9a6c819781e39fa429b4ff420458c86b432d2b0cf9fab56f0027dfb1b9bda33879c9e586973
+  languageName: node
+  linkType: hard
+
+"virtua@patch:virtua@npm%3A0.49.3#~/.yarn/patches/virtua-npm-0.49.3-chat-row-resize.patch":
+  version: 0.49.3
+  resolution: "virtua@patch:virtua@npm%3A0.49.3#~/.yarn/patches/virtua-npm-0.49.3-chat-row-resize.patch::version=0.49.3&hash=76d94f"
+  peerDependencies:
+    react: ">=16.14.0"
+    react-dom: ">=16.14.0"
+    solid-js: ">=1.0"
+    svelte: ">=5.0"
+    vue: ">=3.2"
+  peerDependenciesMeta:
+    react:
+      optional: true
+    react-dom:
+      optional: true
+    solid-js:
+      optional: true
+    svelte:
+      optional: true
+    vue:
+      optional: true
+  checksum: 10/9f3670067aa579113e4c0664dac590714e2f4b1a900208d2ec8676eaee52324f9f3fc0929514c1933b8a3c193ad58fef0504efbb5c164bd4df59f392f8a93065
   languageName: node
   linkType: hard
 

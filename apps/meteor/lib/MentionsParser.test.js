@@ -39,16 +39,11 @@ describe('Mention', () => {
 				});
 			});
 
-			it.skip('should return without the "." from "@rocket.cat."', () => {
-				expect(result).to.be.deep.equal(mentionsParser.getUserMentions('@rocket.cat.'));
-			});
-
-			it.skip('should return without the "_" from "@rocket.cat_"', () => {
-				expect(result).to.be.deep.equal(mentionsParser.getUserMentions('@rocket.cat_'));
-			});
-
-			it.skip('should return without the "-" from "@rocket.cat-"', () => {
-				expect(result).to.be.deep.equal(mentionsParser.getUserMentions('@rocket.cat-'));
+			['.', '_', '-'].forEach((suffix) => {
+				it(`keeps the configured final character ${suffix} in a username`, () => {
+					const mention = `@rocket.cat${suffix}`;
+					expect(mentionsParser.getUserMentions(`hello ${mention},`)).to.deep.equal([mention]);
+				});
 			});
 		});
 
@@ -86,16 +81,11 @@ describe('Mention', () => {
 				});
 			});
 
-			it.skip('should return without the "." from "#general."', () => {
-				expect(result).to.be.deep.equal(mentionsParser.getUserMentions('#general.'));
-			});
-
-			it.skip('should return without the "_" from "#general_"', () => {
-				expect(result).to.be.deep.equal(mentionsParser.getUserMentions('#general_'));
-			});
-
-			it.skip('should return without the "-" from "#general."', () => {
-				expect(result).to.be.deep.equal(mentionsParser.getUserMentions('#general-'));
+			['.', '_', '-'].forEach((suffix) => {
+				it(`keeps the configured final character ${suffix} in a channel name`, () => {
+					const mention = `#general${suffix}`;
+					expect(mentionsParser.getChannelMentions(`hello ${mention},`)).to.deep.equal([mention]);
+				});
 			});
 		});
 

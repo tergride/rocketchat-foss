@@ -37,9 +37,11 @@ export async function testFileUploads(
 		).body[propertyMap[roomType]];
 	});
 
-	after(() =>
-		Promise.all([deleteRoom({ type: 'c' as const, roomId: testRoom._id }), updateSetting('Message_KeepHistory', false), deleteUser(user)]),
-	);
+	after(async () => {
+		// Deleting a DM and its participant concurrently can remove the room during user cleanup.
+		await deleteRoom({ type: roomType, roomId: testRoom._id });
+		await Promise.all([updateSetting('Message_KeepHistory', false), deleteUser(user)]);
+	});
 
 	it('should fail if invalid channel', (_t, done) => {
 		void request
@@ -91,47 +93,23 @@ export async function testFileUploads(
 			.end(done);
 	});
 
-	it('should succeed when searching by roomName', (t, done) => {
-		if (!testRoom.name) {
-			t.skip();
-			return done();
-		}
-		void request
-			.get(api(filesEndpoint))
-			.set(credentials)
-			.query({
-				roomName: testRoom.name,
-			})
-			.expect('Content-Type', 'application/json')
-			.expect(200)
-			.expect((res: Response) => {
-				expect(res.body).to.have.property('success', true);
-				expect(res.body).to.have.property('files').and.to.be.an('array');
-			})
-			.end(done);
-	});
+	// Direct conversations have no room name. Their lookup contract is roomId.
+	if (roomType !== 'd') {
+		[false, true].forEach((paginated) => {
+			it(`finds files by roomName${paginated ? ' with count and offset' : ''}`, async () => {
+				expect(testRoom.name).to.be.a('string').and.match(/.+/);
+				const response = await request
+					.get(api(filesEndpoint))
+					.set(credentials)
+					.query({ roomName: testRoom.name, ...(paginated && { count: 5, offset: 0 }) })
+					.expect('Content-Type', 'application/json')
+					.expect(200);
 
-	it('should succeed when searching by roomName even requested with count and offset params', (t, done) => {
-		if (!testRoom.name) {
-			t.skip();
-			return done();
-		}
-		void request
-			.get(api(filesEndpoint))
-			.set(credentials)
-			.query({
-				roomName: testRoom.name,
-				count: 5,
-				offset: 0,
-			})
-			.expect('Content-Type', 'application/json')
-			.expect(200)
-			.expect((res: Response) => {
-				expect(res.body).to.have.property('success', true);
-				expect(res.body).to.have.property('files').and.to.be.an('array');
-			})
-			.end(done);
-	});
+				expect(response.body.success).to.equal(true);
+				expect(response.body.files).to.be.an('array');
+			});
+		});
+	}
 
 	let fileId: string;
 	it('should not return thumbnails', async () => {
@@ -339,10 +317,11 @@ export async function testFileUploads(
 			await deleteUser(anotherUser, { confirmRelinquish: true });
 		});
 
-		it('should not allow to confirm a file from another user', { skip: roomType === 'd' }, async () => {
+		it('only lets the uploading member confirm their file in the same room', async () => {
+			const uploader = roomType === 'd' ? await login(user.username, password) : anotherUserCreds;
 			const upload = await request
 				.post(api(`rooms.media/${testRoom._id}`))
-				.set(anotherUserCreds)
+				.set(uploader)
 				.attach('file', imgURL)
 				.expect('Content-Type', 'application/json')
 				.expect(200)
@@ -357,6 +336,11 @@ export async function testFileUploads(
 				.set(credentials)
 				.expect('Content-Type', 'application/json')
 				.expect(400);
+
+			await request
+				.post(api(`rooms.mediaConfirm/${testRoom._id}/${fileId}`))
+				.set(uploader)
+				.expect(200);
 		});
 
 		it('should not allow to confirm a file that was not uploaded to the same room', async () => {

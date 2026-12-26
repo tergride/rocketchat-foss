@@ -1,0 +1,52 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -383,20 +383,46 @@
+ }, V = (e, t) => {
+     let o;
+-    const n = t ? "width" : "height", r = new WeakMap, s = P(t => {
++    let frame;
++    const pending = new Map;
++    const n = t ? "width" : "height", r = new WeakMap, apply = t => {
+         const s = [];
+         for (const {target: i, contentRect: l} of t) if (i.offsetParent) if (i === o) e.B(4, l[n]); else {
+             const e = r.get(i);
+             e != u && s.push([ e, l[n] ]);
+         }
+         s.length && e.B(3, s);
++    };
++    const flush = () => {
++        frame = undefined;
++        const entries = Array.from(pending.values());
++        pending.clear();
++        apply(entries);
++    };
++    const s = P(entries => {
++        // Avoid resizing chat rows again during the same ResizeObserver delivery.
++        // Preserve synchronous viewport measurements and the default for other lists.
++        if (!o?.hasAttribute("data-defer-row-resize")) return apply(entries);
++        for (const entry of entries) pending.set(entry.target, entry);
++        if (entries.some(entry => entry.target === o)) {
++            if (frame !== undefined) T(R(o)).cancelAnimationFrame(frame);
++            flush();
++        } else if (frame === undefined) {
++            frame = T(R(o)).requestAnimationFrame(flush);
++        }
+     });
+     return {
+         G(e) {
+             s.j(o = e);
+         },
+         U: (e, t) => (r.set(e, t), s.j(e), () => {
++            pending.delete(e);
+             r.delete(e), s.D(e);
+         }),
+-        v: s.A
++        v() {
++            if (frame !== undefined) T(R(o)).cancelAnimationFrame(frame);
++            frame = undefined;
++            pending.clear();
++            s.A();
++        }
+     };
+ }, X = (e, t) => {

@@ -305,6 +305,7 @@ export const MessageList = function MessageList({
 					aria-busy={isLoadingMoreMessages}
 					role='list'
 					className='messages-list'
+					data-defer-row-resize=''
 					keepMounted={keepMountedMessages}
 					cache={initialCacheRef.current}
 					onScroll={(offset: number) => {
