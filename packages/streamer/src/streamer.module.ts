@@ -150,8 +150,8 @@ export abstract class Streamer<N extends StreamNames> extends EventEmitter imple
 		this.subscriptions.delete(subscription);
 
 		const subByEventName = this.subscriptionsByEventName.get(eventName);
-		if (subByEventName) {
-			subByEventName.delete(subscription);
+		if (subByEventName?.delete(subscription) && !subByEventName.size) {
+			this.subscriptionsByEventName.delete(eventName);
 		}
 	}
 

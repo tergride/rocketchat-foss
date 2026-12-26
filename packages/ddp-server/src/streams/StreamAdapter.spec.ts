@@ -3,6 +3,7 @@ import WebSocket from 'ws';
 
 import { createStreamAdapter } from './StreamAdapter';
 import { Server } from '../Server';
+import { makeSession, makeSubscription as makeSubscriptionPacket, sentPackets } from '../__tests__/helpers';
 import { preframe } from '../codec';
 
 jest.mock('@rocket.chat/logger', () => ({
@@ -24,6 +25,60 @@ function makeSubscription({ readyState = WebSocket.OPEN as number, connectionId 
 
 	return { eventName: 'event', subscription } as unknown as DDPSubscription & { subscription: typeof subscription };
 }
+
+describe('Stream subscription cancellation', () => {
+	function setup() {
+		const server = new Server();
+		const Adapter = createStreamAdapter(server);
+		const rooms = new Adapter('room-messages');
+		const session = makeSession();
+		const packet = makeSubscriptionPacket(rooms.subscriptionName);
+		return { server, rooms, session, packet };
+	}
+
+	it.each([
+		{ action: 'disconnect', allowed: true },
+		{ action: 'unsubscribe', allowed: true },
+		{ action: 'unsubscribe', allowed: false },
+	])('does not revive or answer a stopped publication after $action (allowed: $allowed)', async ({ action, allowed }) => {
+		const { server, rooms, session, packet } = setup();
+		let finish!: (allowed: boolean) => void;
+		const permission = new Promise<boolean>((resolve) => {
+			finish = resolve;
+		});
+		rooms.allowRead(() => permission);
+
+		const subscribing = server.subscribe(session, packet);
+		expect(session.subscriptions.has(packet.id)).toBe(true);
+		if (action === 'disconnect') {
+			session.ws.readyState = WebSocket.CLOSED;
+			session.emit('close');
+		} else {
+			session.subscriptions.get(packet.id)?.stop();
+		}
+		finish(allowed);
+		await subscribing;
+
+		expect(sentPackets(session)).toEqual(action === 'disconnect' ? [] : [{ msg: 'nosub', id: packet.id }]);
+		expect(session.subscriptions.size).toBe(0);
+		expect(session.listenerCount('close')).toBe(0);
+		expect(rooms.subscriptions.size).toBe(0);
+	});
+
+	it('allows the same ID to subscribe again after cancellation and cleans up on disconnect', async () => {
+		const { server, rooms, session, packet } = setup();
+		rooms.allowRead('all');
+		const subscribing = server.subscribe(session, packet);
+		session.subscriptions.get(packet.id)?.stop();
+		await subscribing;
+		await server.subscribe(session, packet);
+
+		expect(sentPackets(session).map(({ msg }) => msg)).toEqual(['nosub', 'added', 'ready']);
+		expect(rooms.subscriptions.size).toBe(1);
+		session.emit('close');
+		expect(rooms.subscriptions.size).toBe(0);
+	});
+});
 
 describe('Stream adapter fan-out', () => {
 	const message = '{"msg":"changed","collection":"stream-notify-all"}';

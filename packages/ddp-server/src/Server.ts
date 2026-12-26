@@ -114,7 +114,12 @@ export class Server {
 
 			end?.();
 		} catch (err: unknown) {
-			session.send(encodeNosub(packet.id, handleInternalException(err, 'Subscription error')));
+			const error = handleInternalException(err, 'Subscription error');
+			// A pending handler may finish after unsubscribe or disconnect, even after its ID is reused.
+			if (publication?._isDeactivated()) {
+				return;
+			}
+			session.send(encodeNosub(packet.id, error));
 			// A failed subscription must not outlive its handler.
 			publication?.emit('stop', session, packet);
 		}

@@ -36,6 +36,7 @@ class TestStreamer extends Streamer<any> {
 const validateAction = jest.mocked(VideoConf.validateAction);
 const processSerializedSignal = jest.mocked(MediaCall.processSerializedSignal);
 const subscriptionsModel = {
+	find: jest.fn(),
 	countByRoomIdAndUserId: jest.fn(),
 	findByRoomIdAndNotUserId: jest.fn(),
 };
@@ -61,6 +62,27 @@ describe('NotificationsModule', () => {
 
 	afterEach(() => {
 		jest.restoreAllMocks();
+	});
+
+	it('does not attach rooms-changed listeners after the publication stops during the room lookup', async () => {
+		const stream = notifications.streamUser;
+		const on = jest.spyOn(stream, 'on');
+		const session = { userId: 'viewer', socket: { send: jest.fn() } };
+		const publication = {
+			_session: session as typeof session | null,
+			_isDeactivated: () => publication._session === null,
+			onStop: jest.fn(),
+		};
+		const toArray = jest.fn().mockResolvedValue([{ rid: 'room' }]);
+		subscriptionsModel.find.mockReturnValueOnce({ toArray });
+
+		stream.__emit('_afterPublish', stream, publication, 'viewer/rooms-changed');
+		expect(toArray).toHaveBeenCalledTimes(1);
+		publication._session = null;
+		await Promise.resolve();
+
+		expect(on).not.toHaveBeenCalled();
+		expect(publication.onStop).not.toHaveBeenCalled();
 	});
 
 	describe('notify-user allowWrite', () => {

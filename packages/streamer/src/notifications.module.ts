@@ -472,6 +472,9 @@ export class NotificationsModule {
 					{ 'u._id': userId },
 					{ projection: { rid: 1 } },
 				).toArray();
+				if (!StreamerModule.isPublicationActive(publication)) {
+					return;
+				}
 
 				subscriptions.forEach(({ rid }) => {
 					streamer.on(rid, roomEvent);

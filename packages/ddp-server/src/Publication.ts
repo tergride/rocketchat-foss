@@ -32,6 +32,7 @@ export class Publication extends EventEmitter implements IPublication {
 		client.subscriptions.set(packet.id, this);
 
 		this.once('stop', () => {
+			this._session = null;
 			client.subscriptions.delete(packet.id);
 			if (!client.subscriptions.size) {
 				client.removeListener('close', Publication.onSessionClose);

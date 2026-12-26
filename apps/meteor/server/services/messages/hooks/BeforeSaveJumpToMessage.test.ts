@@ -52,6 +52,30 @@ const countDeep = (msg: any, deep = 1): number => {
 };
 
 describe('Create attachments for message URLs', () => {
+	it('removes stale quotes without querying messages or rooms when no URL identifies a message', async () => {
+		const jumpToMessage = new BeforeSaveJumpToMessage({
+			getMessages: async () => expect.fail('Unexpected message lookup'),
+			getRooms: async () => expect.fail('Unexpected room lookup'),
+			canAccessRoom: async () => true,
+			getUserAvatarURL: () => 'url',
+		});
+		const siteUrl = 'https://open.rocket.chat';
+		const urls = ['https://example.com', siteUrl, `${siteUrl}/?msg=one&msg=two`].map((url) => ({ url, meta: {} }));
+		const file = { title: 'file.txt' };
+		const quote = { author_name: 'alice', author_icon: 'url', text: 'old', message_link: `${siteUrl}/?msg=old` };
+		const message = await jumpToMessage.createAttachmentForMessageURLs({
+			message: createMessage('hey', {
+				urls: structuredClone(urls),
+				attachments: [quote, file],
+			}),
+			user: createUser(),
+			config: { chainLimit: 10, siteUrl, useRealName: true },
+		});
+
+		expect(message.attachments).to.deep.equal([file]);
+		expect(message.urls).to.deep.equal(urls);
+	});
+
 	it('should return message without attatchment and URLs if no URL provided', async () => {
 		const jumpToMessage = new BeforeSaveJumpToMessage({
 			getMessages: async () => [createMessage('linked message', { _id: 'linked' })],
@@ -160,10 +184,13 @@ describe('Create attachments for message URLs', () => {
 		expect(message).to.not.have.property('attachments');
 	});
 
-	it('should do nothing if it do not find a msg from the URL', async () => {
+	it('skips the room lookup when no linked message is visible', async () => {
 		const jumpToMessage = new BeforeSaveJumpToMessage({
-			getMessages: async () => [],
-			getRooms: async () => [createRoom()],
+			getMessages: async (ids) => {
+				expect(ids).to.deep.equal(['value']);
+				return [];
+			},
+			getRooms: async () => expect.fail('Unexpected room lookup'),
 			canAccessRoom: async () => true,
 			getUserAvatarURL: () => 'url',
 		});

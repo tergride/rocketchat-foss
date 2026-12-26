@@ -103,7 +103,14 @@ export class BeforeSaveJumpToMessage {
 			})
 			.filter(Boolean);
 
+		if (!linkedMessages.length) {
+			return message;
+		}
+
 		const msgs = await this.getMessages(linkedMessages.map((linkedMsg) => linkedMsg?.msgId) as string[]);
+		if (!msgs.length) {
+			return message;
+		}
 
 		const validMessages = msgs.filter((msg) => validateAttachmentDeepness(msg, config.chainLimit));
 

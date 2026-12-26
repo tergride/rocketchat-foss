@@ -1,6 +1,10 @@
 import { Streamer } from './streamer.module';
 
 class TestStreamer extends Streamer<any> {
+	get eventCount(): number {
+		return this.subscriptionsByEventName.size;
+	}
+
 	registerPublication(): void {
 		// no-op for unit test subclass
 	}
@@ -20,7 +24,7 @@ type TestSubscription = {
 	send: jest.Mock;
 };
 
-const makeSubscription = (connectionId: string): TestSubscription => {
+const makeSubscription = (connectionId: string, eventName = 'event'): TestSubscription => {
 	const send = jest.fn();
 	const connection = { id: connectionId };
 
@@ -28,7 +32,7 @@ const makeSubscription = (connectionId: string): TestSubscription => {
 		connection,
 		send,
 		entry: {
-			eventName: 'event',
+			eventName,
 			subscription: {
 				connection,
 				_session: {
@@ -38,6 +42,38 @@ const makeSubscription = (connectionId: string): TestSubscription => {
 		},
 	};
 };
+
+describe('Streamer.removeSubscription', () => {
+	it('keeps the event until its last subscriber leaves and allows a new subscription', () => {
+		const streamer = new TestStreamer('notify-all');
+		const first = makeSubscription('first').entry;
+		const other = makeSubscription('other').entry;
+		streamer.addSubscription(first, 'event');
+		streamer.addSubscription(other, 'event');
+
+		streamer.removeSubscription(first, 'event');
+		expect(streamer.eventCount).toBe(1);
+		expect(streamer.subscriptions.has(other)).toBe(true);
+
+		streamer.removeSubscription(other, 'event');
+		expect(streamer.eventCount).toBe(0);
+		streamer.addSubscription(first, 'event');
+		expect(streamer.eventCount).toBe(1);
+		expect(streamer.subscriptions.has(first)).toBe(true);
+	});
+
+	it('releases event names across repeated subscriptions to different rooms', () => {
+		const streamer = new TestStreamer('room-messages');
+		for (let i = 0; i < 100; i++) {
+			const event = `room-${i}`;
+			const { entry } = makeSubscription('client', event);
+			streamer.addSubscription(entry, event);
+			streamer.removeSubscription(entry, event);
+		}
+		expect(streamer.subscriptions.size).toBe(0);
+		expect(streamer.eventCount).toBe(0);
+	});
+});
 
 describe('Streamer.sendToManySubscriptions', () => {
 	let streamer: TestStreamer;
