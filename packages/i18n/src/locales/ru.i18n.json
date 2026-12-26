@@ -4601,6 +4601,8 @@
   "Slack_Users": "Пользователи Slack",
   "SlackBridge_APIToken": "API токены",
   "SlackBridge_APIToken_Description": "Вы можете настроить несколько Slack серверов добавив по одному API-токену в строку.",
+  "SlackBridge_BlockLegacyConnection": "Блокировать подключение к Slack",
+  "SlackBridge_BlockLegacyConnection_Description": "Slack RTM больше не поддерживается. Отключите блокировку, чтобы настроить Socket Mode.",
   "Slackbridge_channel_links_removed_successfully": "Ссылки на канал slackbridge были успешно удалены.",
   "SlackBridge_error": "В SlackBridge произошла ошибка во время импорта ваших сообщений в {{channelName}}: {{errorMessage}}",
   "SlackBridge_finish": "SlackBridge завершил импорт сообщений в {{channelName}}. Пожалуйста, перезагрузитесь, чтобы увидеть все сообщения.",

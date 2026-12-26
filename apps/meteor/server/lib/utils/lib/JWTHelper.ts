@@ -1,57 +1,37 @@
-import jsr from 'jsrsasign';
+import { SignJWT, jwtVerify } from 'jose';
 
-const HEADER = {
-	typ: 'JWT',
-	alg: 'HS256',
+// Match the key bytes used by r17 when verifying existing file links, including hex secrets.
+const fileKey = (secret: string) => Buffer.from(secret, secret.length % 2 === 0 && /^[a-f0-9]+$/i.test(secret) ? 'hex' : 'latin1');
+
+export const generateJWT = async (context: Record<string, unknown>, secret: string, options?: { aud?: string }): Promise<string> => {
+	const now = Math.floor(Date.now() / 1000);
+	return new SignJWT({ context })
+		.setProtectedHeader({ typ: 'JWT', alg: 'HS256' })
+		.setIssuedAt(now)
+		.setNotBefore(now)
+		.setExpirationTime(now + 3600)
+		.setAudience(options?.aud || 'RocketChat')
+		.sign(fileKey(secret));
 };
 
-export const generateJWT = (payload: Record<string, any>, secret: string, options?: { aud?: string }): string => {
-	const tokenPayload = {
-		iat: jsr.KJUR.jws.IntDate.get('now'),
-		nbf: jsr.KJUR.jws.IntDate.get('now'),
-		exp: jsr.KJUR.jws.IntDate.get('now + 1hour'),
-		aud: options?.aud || 'RocketChat',
-		context: payload,
-	};
-
-	const header = JSON.stringify(HEADER);
-
-	return jsr.KJUR.jws.JWS.sign(HEADER.alg, header, JSON.stringify(tokenPayload), { rstr: secret });
-};
-
-export const validateAndDecodeJWT = (jwt: string, secret: string, options?: { aud?: string }): Record<string, any> | null => {
+export const validateAndDecodeJWT = async (
+	jwt: string,
+	secret: string,
+	options?: { aud?: string },
+): Promise<Record<string, unknown> | null> => {
 	if (!jwt || !secret) {
 		return null;
 	}
+
 	try {
-		const isSignatureValid = jsr.KJUR.jws.JWS.verify(jwt, secret, [HEADER.alg]);
-		if (!isSignatureValid) {
+		const { payload } = await jwtVerify(jwt, fileKey(secret), { algorithms: ['HS256'] });
+		const { context } = payload;
+		if (payload.aud !== (options?.aud || 'RocketChat') || !context || typeof context !== 'object' || Array.isArray(context)) {
 			return null;
 		}
 
-		const decoded = jsr.KJUR.jws.JWS.parse(jwt);
-		if (!decoded?.payloadObj) {
-			return null;
-		}
-
-		const payload = decoded.payloadObj as Record<string, any>;
-
-		const now = Math.floor(Date.now() / 1000);
-		if (typeof payload.exp === 'number' && now >= payload.exp) {
-			return null;
-		}
-
-		if (typeof payload.nbf === 'number' && now < payload.nbf) {
-			return null;
-		}
-
-		if (payload.aud !== (options?.aud || 'RocketChat')) {
-			return null;
-		}
-
-		const context: Record<string, unknown> | undefined = payload.context;
-		return context || null;
-	} catch (error) {
+		return context as Record<string, unknown>;
+	} catch {
 		return null;
 	}
 };

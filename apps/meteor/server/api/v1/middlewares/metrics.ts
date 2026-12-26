@@ -1,6 +1,6 @@
 import type { MiddlewareHandler } from 'hono';
-import type { Gauge, Histogram, Summary } from 'prom-client';
 
+import type { metrics } from '../../../lib/metrics/lib/metrics';
 import type { CachedSettings } from '../../../settings/CachedSettings';
 
 export const metricsMiddleware =
@@ -18,10 +18,10 @@ export const metricsMiddleware =
 		excludePathRegex?: RegExp;
 		api: { version?: string };
 		settings: CachedSettings;
-		endpointTimeSummary: Summary;
-		endpointTimeHistogram: Histogram;
-		responseSizeHistogram: Histogram;
-		activeRequestsGauge: Gauge;
+		endpointTimeSummary: typeof metrics.rocketchatRestApi;
+		endpointTimeHistogram: typeof metrics.rocketchatRestApiSeconds;
+		responseSizeHistogram: typeof metrics.rocketchatRestApiResponseSizeBytes;
+		activeRequestsGauge: typeof metrics.rocketchatRestApiActiveRequests;
 	}): MiddlewareHandler =>
 	async (c, next) => {
 		// Several metrics middlewares share the same `/api` mount (v1, experimental, apps, default), so

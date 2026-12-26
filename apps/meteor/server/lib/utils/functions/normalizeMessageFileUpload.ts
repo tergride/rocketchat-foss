@@ -6,7 +6,7 @@ import { getURL } from '../getURL';
 
 export const normalizeMessageFileUpload = async (message: Omit<IMessage, '_updatedAt'>): Promise<Omit<IMessage, '_updatedAt'>> => {
 	if (message.file && !message.fileUpload) {
-		const jwt = FileUpload.generateJWTToFileUrls({
+		const jwt = await FileUpload.generateJWTToFileUrls({
 			rid: message.rid,
 			userId: message.u._id,
 			fileId: message.file._id,

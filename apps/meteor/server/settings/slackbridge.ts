@@ -14,27 +14,16 @@ export const createSlackBridgeSettings = () =>
 				_id: 'SlackBridge_Enabled',
 				value: true,
 			},
-			i18nLabel: 'SlackBridge_UseLegacy',
-			i18nDescription: 'SlackBridge_UseLegacy_Description',
+			i18nLabel: 'SlackBridge_BlockLegacyConnection',
+			i18nDescription: 'SlackBridge_BlockLegacyConnection_Description',
 			public: true,
 			packageValue: true,
 		});
 
+		// Retain the secret for rollback without exposing it in the settings UI.
 		await this.add('SlackBridge_APIToken', '', {
 			type: 'string',
-			multiline: true,
-			enableQuery: [
-				{
-					_id: 'SlackBridge_UseLegacy',
-					value: true,
-				},
-				{
-					_id: 'SlackBridge_Enabled',
-					value: true,
-				},
-			],
-			i18nLabel: 'SlackBridge_APIToken',
-			i18nDescription: 'SlackBridge_APIToken_Description',
+			hidden: true,
 			secret: true,
 		});
 

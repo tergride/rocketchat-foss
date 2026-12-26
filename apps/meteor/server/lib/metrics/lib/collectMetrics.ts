@@ -1,12 +1,12 @@
 import http from 'node:http';
 
+import client from '@prometheus-io/client';
 import { Statistics } from '@rocket.chat/models';
 import { tracerSpan } from '@rocket.chat/tracing';
 import connect from 'connect';
 import { Facts } from 'meteor/facts-base';
-import client from 'prom-client';
-import gcStats from 'prometheus-gc-stats';
 
+import { collectGCStats, type GCSource } from './collectGCStats';
 import { metrics } from './metrics';
 import { Info } from '../../../../rocketchat.info';
 import { settings } from '../../../settings';
@@ -181,10 +181,7 @@ const updatePrometheusConfig = async (): Promise<void> => {
 	clearInterval(resetTimer);
 	if (is.resetInterval) {
 		resetTimer = setInterval(() => {
-			client.register.getMetricsAsArray().forEach((metric) => {
-				// @ts-expect-error Property 'hashMap' does not exist on type 'metric'.
-				metric.hashMap = {};
-			});
+			client.register.resetMetrics();
 		}, is.resetInterval);
 	}
 
@@ -197,7 +194,10 @@ const updatePrometheusConfig = async (): Promise<void> => {
 		}
 		if (is.collectGC && gcStatsInitiated === false) {
 			gcStatsInitiated = true;
-			gcStats(client.register)();
+			// The native observer is optional and is only needed when detailed GC metrics are enabled.
+			// oxlint-disable-next-line typescript/no-require-imports
+			const gcStats: () => GCSource = require('@sematext/gc-stats');
+			collectGCStats(client.register, gcStats());
 		}
 	} catch (error) {
 		SystemLogger.error({ err: error });

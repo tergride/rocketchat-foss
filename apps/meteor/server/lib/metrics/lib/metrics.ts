@@ -1,6 +1,6 @@
 import { performance } from 'node:perf_hooks';
 
-import client from 'prom-client';
+import client from '@prometheus-io/client';
 
 const percentiles = [0.01, 0.1, 0.5, 0.9, 0.95, 0.99, 1];
 
@@ -134,7 +134,6 @@ export const metrics = {
 		percentiles,
 		maxAgeSeconds: 60,
 		ageBuckets: 5,
-		// pruneAgedBuckets: true, // Type not added to prom-client on 14.2 https://github.com/siimon/prom-client/pull/558
 	}),
 	messageRoundtripTimeSeconds: new client.Histogram({
 		name: 'rocketchat_messages_roundtrip_time_seconds',

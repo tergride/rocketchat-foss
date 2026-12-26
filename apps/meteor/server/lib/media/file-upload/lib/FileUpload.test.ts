@@ -195,7 +195,7 @@ describe('FileUpload', () => {
 			settingsGetMap.set('FileUpload_ProtectFiles', true);
 			settingsGetMap.set('FileUpload_Enable_json_web_token_for_files', true);
 			settingsGetMap.set('FileUpload_json_web_token_secret_for_files', 'test-secret');
-			validateAndDecodeJWTStub.returns(null);
+			validateAndDecodeJWTStub.resolves(null);
 
 			const request = {
 				headers: {},
@@ -216,7 +216,7 @@ describe('FileUpload', () => {
 			settingsGetMap.set('FileUpload_ProtectFiles', true);
 			settingsGetMap.set('FileUpload_Enable_json_web_token_for_files', true);
 			settingsGetMap.set('FileUpload_json_web_token_secret_for_files', 'test-secret');
-			validateAndDecodeJWTStub.returns(null);
+			validateAndDecodeJWTStub.resolves(null);
 
 			const request = {
 				headers: {},
@@ -236,7 +236,7 @@ describe('FileUpload', () => {
 			settingsGetMap.set('FileUpload_ProtectFiles', true);
 			settingsGetMap.set('FileUpload_Enable_json_web_token_for_files', true);
 			settingsGetMap.set('FileUpload_json_web_token_secret_for_files', 'test-secret');
-			validateAndDecodeJWTStub.returns({ fileId: 'different-file-id', rid: 'different-room-id', userId: 'test-user-id' });
+			validateAndDecodeJWTStub.resolves({ fileId: 'different-file-id', rid: 'different-room-id', userId: 'test-user-id' });
 
 			const request = {
 				headers: {},
@@ -256,7 +256,7 @@ describe('FileUpload', () => {
 			settingsGetMap.set('FileUpload_ProtectFiles', true);
 			settingsGetMap.set('FileUpload_Enable_json_web_token_for_files', true);
 			settingsGetMap.set('FileUpload_json_web_token_secret_for_files', 'test-secret');
-			validateAndDecodeJWTStub.returns({ fileId: 'test-file-id', rid: 'test-room-id', userId: 'test-user-id' });
+			validateAndDecodeJWTStub.resolves({ fileId: 'test-file-id', rid: 'test-room-id', userId: 'test-user-id' });
 
 			const request = {
 				headers: {},
@@ -271,7 +271,7 @@ describe('FileUpload', () => {
 			settingsGetMap.set('FileUpload_ProtectFiles', true);
 			settingsGetMap.set('FileUpload_Enable_json_web_token_for_files', true);
 			settingsGetMap.set('FileUpload_json_web_token_secret_for_files', 'test-secret');
-			validateAndDecodeJWTStub.returns({ fileId: 'test-file-id', rid: 'test-room-id', userId: 'test-user-id' });
+			validateAndDecodeJWTStub.resolves({ fileId: 'test-file-id', rid: 'test-room-id', userId: 'test-user-id' });
 
 			const request = {
 				headers: {},

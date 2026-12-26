@@ -6487,6 +6487,8 @@
   "Slack_Users": "Slack's users CSV",
   "SlackBridge_APIToken": "API tokens (legacy)",
   "SlackBridge_APIToken_Description": "You can configure multiple slack servers by adding one API token per line.",
+  "SlackBridge_BlockLegacyConnection": "Block Slack connection",
+  "SlackBridge_BlockLegacyConnection_Description": "Slack RTM has been retired. Turn this off to configure Socket Mode.",
   "SlackBridge_AppToken": "App tokens",
   "SlackBridge_AppToken_Description": "You can configure multiple slack servers by adding one app token per line.",
   "SlackBridge_BotToken": "Bot tokens",

@@ -5114,7 +5114,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@opentelemetry/api@npm:^1.3.0, @opentelemetry/api@npm:^1.9.1":
+"@opentelemetry/api@npm:^1.3.0, @opentelemetry/api@npm:^1.4.0, @opentelemetry/api@npm:^1.9.1":
   version: 1.9.1
   resolution: "@opentelemetry/api@npm:1.9.1"
   checksum: 10/b26032739d3c54ca99b5a2920844a1fbd4c3ee383cacbb0915e8c706a2626fe91e96feaa6e893397abe0545dc8d0a765b220aa18a31b1773176eeaf3a225e10e
@@ -6181,6 +6181,16 @@ __metadata:
   bin:
     playwright: cli.js
   checksum: 10/e18a4eb626c7bc6cba212ff2e197cf9ae2e4da1c91bfdf08a744d62e27222751173e4b220fa27da72286a89a3b4dea7c09daf384d23708f284b64f98e9a63a88
+  languageName: node
+  linkType: hard
+
+"@prometheus-io/client@npm:~0.16.1":
+  version: 0.16.1
+  resolution: "@prometheus-io/client@npm:0.16.1"
+  dependencies:
+    "@opentelemetry/api": "npm:^1.4.0"
+    tdigest: "npm:^0.1.1"
+  checksum: 10/6e8cdf0fbafc8506e3b5fb32815504fdfcf702e06b0d5d3d345a41ecf7e726e9a8e23b536eded80fdfb2073e14baee1622819129802104984c9fc179d1787048
   languageName: node
   linkType: hard
 
@@ -8793,7 +8803,6 @@ __metadata:
     "@storybook/react-webpack5": "npm:~10.6.5"
     "@testing-library/dom": "npm:~10.4.2"
     "@testing-library/react": "npm:~16.3.3"
-    "@types/katex": "npm:~0.16.8"
     "@types/react": "npm:~19.2.18"
     "@types/react-dom": "npm:~19.2.7"
     date-fns: "npm:~4.1.0"
@@ -8802,7 +8811,7 @@ __metadata:
     i18next: "npm:~26.4.2"
     identity-obj-proxy: "npm:^3.0.0"
     jest: "npm:~30.5.2"
-    katex: "npm:~0.18.11"
+    katex: "npm:~0.19.1"
     outdent: "npm:^0.8.0"
     react: "npm:~19.2.8"
     react-aria: "npm:~3.37.0"
@@ -9179,6 +9188,7 @@ __metadata:
     "@opentelemetry/sdk-node": "npm:^0.220.0"
     "@parse/node-apn": "npm:^8.1.0"
     "@playwright/test": "npm:~1.52.0"
+    "@prometheus-io/client": "npm:~0.16.1"
     "@react-aria/toolbar": "npm:^3.0.0-nightly.5042"
     "@react-pdf/renderer": "npm:~4.5.1"
     "@rocket.chat/account-utils": "workspace:^"
@@ -9263,8 +9273,8 @@ __metadata:
     "@rocket.chat/ui-video-conf": "workspace:^"
     "@rocket.chat/ui-voip": "workspace:^"
     "@sapphi-red/web-noise-suppressor": "npm:^0.4.0"
+    "@sematext/gc-stats": "npm:^1.5.9"
     "@slack/bolt": "npm:^3.22.0"
-    "@slack/rtm-api": "npm:~7.0.4"
     "@storybook/react": "npm:~10.6.5"
     "@storybook/react-webpack5": "npm:~10.6.5"
     "@tamagui/static": "npm:3.0.18"
@@ -9298,8 +9308,6 @@ __metadata:
     "@types/imap": "npm:^0.8.43"
     "@types/jsdom": "npm:^21.1.7"
     "@types/jsdom-global": "npm:^3.0.7"
-    "@types/jsrsasign": "npm:^10.5.15"
-    "@types/katex": "npm:^0.16.8"
     "@types/later": "npm:^1.2.9"
     "@types/less": "npm:~3.0.8"
     "@types/lodash": "npm:~4.17.25"
@@ -9320,7 +9328,6 @@ __metadata:
     "@types/passport-github2": "npm:^1.2.9"
     "@types/passport-google-oauth20": "npm:^2.0.17"
     "@types/passport-oauth2": "npm:^1.8.0"
-    "@types/prometheus-gc-stats": "npm:^0.6.4"
     "@types/proxy-from-env": "npm:^1.0.4"
     "@types/proxyquire": "npm:^1.3.31"
     "@types/psl": "npm:^1.1.3"
@@ -9419,12 +9426,12 @@ __metadata:
     isolated-vm: "npm:6.2.0"
     istanbul-lib-instrument: "npm:^6.0.2"
     jest: "npm:~30.5.2"
+    jose: "npm:^6.1.0"
     jschardet: "npm:^3.1.4"
     jsdom: "npm:^26.1.0"
     jsdom-global: "npm:^3.0.2"
-    jsrsasign: "npm:^11.1.5"
     juice: "npm:^8.1.0"
-    katex: "npm:~0.18.11"
+    katex: "npm:~0.19.1"
     ldap-escape: "npm:^2.0.6"
     limax: "npm:^3.0.0"
     livekit-client: "npm:^2.20.1"
@@ -9441,7 +9448,6 @@ __metadata:
     moment: "npm:^2.31.0"
     moment-timezone: "npm:^0.5.48"
     mongodb: "npm:6.16.0"
-    nats: "npm:^2.28.2"
     node-dogstatsd: "npm:^0.0.7"
     node-fetch: "npm:2.7.0"
     node-rsa: "npm:^1.1.1"
@@ -9470,8 +9476,6 @@ __metadata:
     postcss-nested: "npm:^7.0.2"
     postcss-url: "npm:^10.1.4"
     postis: "npm:^2.2.0"
-    prom-client: "npm:^14.2.0"
-    prometheus-gc-stats: "npm:^1.1.0"
     proxy-from-env: "npm:^1.1.0"
     proxyquire: "npm:^2.1.3"
     psl: "npm:^1.10.0"
@@ -9539,6 +9543,9 @@ __metadata:
     yoga-layout: "patch:yoga-layout@npm%3A3.2.1#~/.yarn/patches/yoga-layout-npm-3.2.1-51ec934670.patch"
     zod: "npm:~4.3.6"
     zustand: "npm:~5.0.15"
+  dependenciesMeta:
+    "@sematext/gc-stats":
+      optional: true
   languageName: unknown
   linkType: soft
 
@@ -9925,7 +9932,7 @@ __metadata:
     "@opentelemetry/api": "npm:^1.9.1"
     "@opentelemetry/exporter-trace-otlp-grpc": "npm:^0.220.0"
     "@opentelemetry/sdk-node": "npm:^0.220.0"
-    "@opentelemetry/sdk-trace-base": "npm:2.9.0"
+    "@opentelemetry/sdk-trace": "npm:2.9.0"
     typescript: "npm:~7.0.2"
   languageName: unknown
   linkType: soft
@@ -11291,7 +11298,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@slack/logger@npm:^4, @slack/logger@npm:^4.0.0":
+"@slack/logger@npm:^4.0.0":
   version: 4.0.0
   resolution: "@slack/logger@npm:4.0.0"
   dependencies:
@@ -11314,22 +11321,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@slack/rtm-api@npm:~7.0.4":
-  version: 7.0.4
-  resolution: "@slack/rtm-api@npm:7.0.4"
-  dependencies:
-    "@slack/logger": "npm:^4"
-    "@slack/web-api": "npm:^7.10.0"
-    "@types/node": "npm:>=18"
-    eventemitter3: "npm:^5"
-    finity: "npm:^0.5.4"
-    p-cancelable: "npm:^2"
-    p-queue: "npm:^6"
-    ws: "npm:^8"
-  checksum: 10/6b1dec26f47e1c74e7db9d704469240c8c2f9aea03d7f5c43a70e4b29a0cd9bea0c849338832d985a9a0ed99d33ae77af130d183aa2fa06482ab71c574886d5b
-  languageName: node
-  linkType: hard
-
 "@slack/socket-mode@npm:^1.3.6":
   version: 1.3.6
   resolution: "@slack/socket-mode@npm:1.3.6"
@@ -11345,7 +11336,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@slack/types@npm:^2.11.0, @slack/types@npm:^2.13.0, @slack/types@npm:^2.9.0":
+"@slack/types@npm:^2.11.0, @slack/types@npm:^2.13.0":
   version: 2.14.0
   resolution: "@slack/types@npm:2.14.0"
   checksum: 10/fa24a113b88e087f899078504c2ba50ab9795f7c2dd1a2d95b28217a3af20e554494f9cc3b8c8ce173120990d98e19400c95369f9067cecfcc46c08b59d2a46f
@@ -11368,26 +11359,6 @@ __metadata:
     p-queue: "npm:^6.6.1"
     p-retry: "npm:^4.0.0"
   checksum: 10/f98ccfcab1e82473f14bfbbcd886d52d93c20cc01871bb4a77e49712e1d2e2e686a93bd96a853f7e99d9a6dc6bd8b408ee922b57b1954a49490364c8697357ed
-  languageName: node
-  linkType: hard
-
-"@slack/web-api@npm:^7.10.0":
-  version: 7.10.0
-  resolution: "@slack/web-api@npm:7.10.0"
-  dependencies:
-    "@slack/logger": "npm:^4.0.0"
-    "@slack/types": "npm:^2.9.0"
-    "@types/node": "npm:>=18.0.0"
-    "@types/retry": "npm:0.12.0"
-    axios: "npm:^1.11.0"
-    eventemitter3: "npm:^5.0.1"
-    form-data: "npm:^4.0.4"
-    is-electron: "npm:2.2.2"
-    is-stream: "npm:^2"
-    p-queue: "npm:^6"
-    p-retry: "npm:^4"
-    retry: "npm:^0.13.1"
-  checksum: 10/aaa834852cc4cd3990c433557b0e7e2f3105dd7f433a3de4d7b54f685264dd012ed78a026ea3dde0c19d1385b76489a128899334f71f0ba018a8d2461741085d
   languageName: node
   linkType: hard
 
@@ -14170,20 +14141,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/jsrsasign@npm:^10.5.15":
-  version: 10.5.15
-  resolution: "@types/jsrsasign@npm:10.5.15"
-  checksum: 10/6a5f49aeac87f3291983e339eec74a1606dc760da9ddf09ccbc8640dbef2ac0d52b9bf4344a60e32fd7a22ecd9a98a36b67df51e0d92e3b640db4336f64e064e
-  languageName: node
-  linkType: hard
-
-"@types/katex@npm:^0.16.8, @types/katex@npm:~0.16.8":
-  version: 0.16.8
-  resolution: "@types/katex@npm:0.16.8"
-  checksum: 10/4bf5d83d2430bc04c183765c5916c21180a75cb0181172a0aac7350943507679ceb79bfd13e394cf7c101b7417564d14c0c660baa93b16f2f42baef22a99435c
-  languageName: node
-  linkType: hard
-
 "@types/later@npm:^1.2.9":
   version: 1.2.9
   resolution: "@types/later@npm:1.2.9"
@@ -14343,7 +14300,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/node@npm:*, @types/node@npm:>=12, @types/node@npm:>=12.0.0, @types/node@npm:>=13.7.0, @types/node@npm:>=18, @types/node@npm:>=18.0.0, @types/node@npm:~24.13.6":
+"@types/node@npm:*, @types/node@npm:>=12, @types/node@npm:>=12.0.0, @types/node@npm:>=13.7.0, @types/node@npm:>=18.0.0, @types/node@npm:~24.13.6":
   version: 24.13.6
   resolution: "@types/node@npm:24.13.6"
   dependencies:
@@ -14465,13 +14422,6 @@ __metadata:
   dependencies:
     "@types/express": "npm:*"
   checksum: 10/3db90645d58d928796dd8e9c328dec8040b71a43f3691d42a08fb4779efcbfc7dccc43ea612066a961a41be0869800096d52fd8aaa71518a89aa4483f67f5914
-  languageName: node
-  linkType: hard
-
-"@types/prometheus-gc-stats@npm:^0.6.4":
-  version: 0.6.4
-  resolution: "@types/prometheus-gc-stats@npm:0.6.4"
-  checksum: 10/31d9c6a26c55829aa57c05ef602897926b5a068655b9e9850de92a7b7106a9c5e7971d96dc95d082817303899781cd98a319cd05699bc1ef5e9932456c23fd2a
   languageName: node
   linkType: hard
 
@@ -16590,7 +16540,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"axios@npm:^1.11.0, axios@npm:^1.16.0, axios@npm:^1.18.1, axios@npm:^1.6.1, axios@npm:^1.7.4, axios@npm:^1.7.8":
+"axios@npm:^1.16.0, axios@npm:^1.18.1, axios@npm:^1.6.1, axios@npm:^1.7.4, axios@npm:^1.7.8":
   version: 1.23.0
   resolution: "axios@npm:1.23.0"
   dependencies:
@@ -20777,7 +20727,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"eventemitter3@npm:^5, eventemitter3@npm:^5.0.1, eventemitter3@npm:^5.0.4":
+"eventemitter3@npm:^5, eventemitter3@npm:^5.0.4":
   version: 5.0.4
   resolution: "eventemitter3@npm:5.0.4"
   checksum: 10/54f5c8c543650d65f92d03dbef1bb73a682a920490c44699ad8f863a6b19bbca42fb7409aa09ca09cb98a44149d9a7bc1dffd55ca88a740bd928c7be0ad666a0
@@ -23344,7 +23294,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"is-stream@npm:^2, is-stream@npm:^2.0.0, is-stream@npm:^2.0.1":
+"is-stream@npm:^2.0.0, is-stream@npm:^2.0.1":
   version: 2.0.1
   resolution: "is-stream@npm:2.0.1"
   checksum: 10/b8e05ccdf96ac330ea83c12450304d4a591f9958c11fd17bed240af8d5ffe08aedafa4c0f4cfccd4d28dc9d4d129daca1023633d5c11601a6cbc77521f6fae66
@@ -24512,13 +24462,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"jsrsasign@npm:^11.1.5":
-  version: 11.1.5
-  resolution: "jsrsasign@npm:11.1.5"
-  checksum: 10/51694b5502b57f45eb2ecb89be225f5cc0b692e6cc75f1327bbdfc8ec2e14049dff72b60016b3b4380714884813d42d5ecbbe0626b9b3f781e390f2c6ab7332a
-  languageName: node
-  linkType: hard
-
 "jsx-ast-utils@npm:^2.4.1 || ^3.0.0, jsx-ast-utils@npm:^3.3.5":
   version: 3.3.5
   resolution: "jsx-ast-utils@npm:3.3.5"
@@ -24574,14 +24517,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"katex@npm:~0.18.11":
-  version: 0.18.11
-  resolution: "katex@npm:0.18.11"
+"katex@npm:~0.19.1":
+  version: 0.19.1
+  resolution: "katex@npm:0.19.1"
   dependencies:
     commander: "npm:^15.0.0"
   bin:
     katex: cli.js
-  checksum: 10/3e1fc20a23d5c0aeef793105806709b53f7a5367fc0e237489e7f298e1613c7909cc2771a73887d21f822c221d2fb11af4c0292577d0f46d8d8c173e3accaec6
+  checksum: 10/ce966391f8689dd67d3c036af08abec3262f208f53de05bf4b4397d88070b1e03d5316cbc7c1c420c2fc60e9ba3c2e4251abf186bc940b5347d57bbc5599e9f8
   languageName: node
   linkType: hard
 
@@ -26153,15 +26096,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"nats@npm:^2.28.2":
-  version: 2.28.2
-  resolution: "nats@npm:2.28.2"
-  dependencies:
-    nkeys.js: "npm:1.1.0"
-  checksum: 10/09fff7e163c40e4c99be97cfc5a094572cd98258411e5dbdd40183409196fb432b810dbda8dd7cfc96e059b66edcd2bb29c7b42e93bc57a66ff6a5b0e6da05c2
-  languageName: node
-  linkType: hard
-
 "natural-compare@npm:^1.4.0":
   version: 1.4.0
   resolution: "natural-compare@npm:1.4.0"
@@ -26200,15 +26134,6 @@ __metadata:
     just-extend: "npm:^6.2.0"
     path-to-regexp: "npm:^8.1.0"
   checksum: 10/2d3175587cf0a351e2c91eb643fdc59d266de39f394a3ac0bace38571749d1e7f25341d763899245139b8f0d2ee048b2d3387d75ecf94c4897e947d5fc881eea
-  languageName: node
-  linkType: hard
-
-"nkeys.js@npm:1.1.0":
-  version: 1.1.0
-  resolution: "nkeys.js@npm:1.1.0"
-  dependencies:
-    tweetnacl: "npm:1.0.3"
-  checksum: 10/54ee6a141cadb1dd58d8739bb98424adbdb866256496e022c2ceee793581cfe774e51fd18b50563d4145ff647f670c73e30c0b164b0edfe4f91330187fe3eeb0
   languageName: node
   linkType: hard
 
@@ -26763,13 +26688,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"optional@npm:^0.1.3":
-  version: 0.1.4
-  resolution: "optional@npm:0.1.4"
-  checksum: 10/81fd9884eac9c13b3624821f99aa825b71d46ffd547cd3f8cf9e1dfb0165e531448005288455895550f804bdd66459e4e7ae6e753805b8bf11a5983050d5b7c4
-  languageName: node
-  linkType: hard
-
 "optionator@npm:^0.9.3":
   version: 0.9.3
   resolution: "optionator@npm:0.9.3"
@@ -27084,13 +27002,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"p-cancelable@npm:^2":
-  version: 2.1.1
-  resolution: "p-cancelable@npm:2.1.1"
-  checksum: 10/7f1b64db17fc54acf359167d62898115dcf2a64bf6b3b038e4faf36fc059e5ed762fb9624df8ed04b25bee8de3ab8d72dea9879a2a960cd12e23c420a4aca6ed
-  languageName: node
-  linkType: hard
-
 "p-defer@npm:^1.0.0":
   version: 1.0.0
   resolution: "p-defer@npm:1.0.0"
@@ -27175,7 +27086,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"p-queue@npm:^6, p-queue@npm:^6.6.1":
+"p-queue@npm:^6.6.1":
   version: 6.6.2
   resolution: "p-queue@npm:6.6.2"
   dependencies:
@@ -27185,7 +27096,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"p-retry@npm:^4, p-retry@npm:^4.0.0":
+"p-retry@npm:^4.0.0":
   version: 4.6.2
   resolution: "p-retry@npm:4.6.2"
   dependencies:
@@ -28957,30 +28868,6 @@ __metadata:
   version: 0.11.10
   resolution: "process@npm:0.11.10"
   checksum: 10/dbaa7e8d1d5cf375c36963ff43116772a989ef2bb47c9bdee20f38fd8fc061119cf38140631cf90c781aca4d3f0f0d2c834711952b728953f04fd7d238f59f5b
-  languageName: node
-  linkType: hard
-
-"prom-client@npm:^14.2.0":
-  version: 14.2.0
-  resolution: "prom-client@npm:14.2.0"
-  dependencies:
-    tdigest: "npm:^0.1.1"
-  checksum: 10/892eb83eb860945f3ee55bc19bb73e4a64cb63d95e28336141f49fb90a05354765b4ac4a8ba046fd895690f0bf231de1289caf180647cefdfd0d767f34725d97
-  languageName: node
-  linkType: hard
-
-"prometheus-gc-stats@npm:^1.1.0":
-  version: 1.1.0
-  resolution: "prometheus-gc-stats@npm:1.1.0"
-  dependencies:
-    "@sematext/gc-stats": "npm:^1.5.9"
-    optional: "npm:^0.1.3"
-  peerDependencies:
-    prom-client: ">= 10 <= 15"
-  dependenciesMeta:
-    "@sematext/gc-stats":
-      optional: true
-  checksum: 10/2263d16b218ba5419c4a717e9eb7272453af8b966bab86382ede91964894d2a4fd2ba8555c3fd075c28437b0fba5ceb77318dd6ba85dde6a1a9d596c5034ca02
   languageName: node
   linkType: hard
 
@@ -33090,7 +32977,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tweetnacl@npm:1.0.3, tweetnacl@npm:^1.0.3":
+"tweetnacl@npm:^1.0.3":
   version: 1.0.3
   resolution: "tweetnacl@npm:1.0.3"
   checksum: 10/ca122c2f86631f3c0f6d28efb44af2a301d4a557a62a3e2460286b08e97567b258c2212e4ad1cfa22bd6a57edcdc54ba76ebe946847450ab0999e6d48ccae332

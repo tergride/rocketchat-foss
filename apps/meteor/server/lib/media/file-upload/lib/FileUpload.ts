@@ -489,7 +489,7 @@ export const FileUpload = {
 				.getRoomDirectives(rc_room_type)
 				.canAccessUploadedFile({ rc_uid: rc_uid || '', rc_rid: rc_rid || '', rc_token: rc_token || '' }, file);
 
-		const isAuthorizedByJWT: () => boolean = () => {
+		const isAuthorizedByJWT = async () => {
 			if (!token || typeof token !== 'string' || !settings.get('FileUpload_Enable_json_web_token_for_files')) {
 				return false;
 			}
@@ -499,13 +499,13 @@ export const FileUpload = {
 				return false;
 			}
 
-			const payload = validateAndDecodeJWT(token, settings.get('FileUpload_json_web_token_secret_for_files'));
+			const payload = await validateAndDecodeJWT(token, settings.get('FileUpload_json_web_token_secret_for_files'));
 
 			if (!payload) {
 				return false;
 			}
 
-			const { fileId, rid } = payload as { fileId: string; rid: string };
+			const { fileId, rid } = payload;
 
 			if (!fileId || !rid) {
 				return false;
@@ -518,7 +518,7 @@ export const FileUpload = {
 			return true;
 		};
 
-		if (isAuthorizedByJWT() || (await isAuthorizedByRoom())) {
+		if ((await isAuthorizedByJWT()) || (await isAuthorizedByRoom())) {
 			return true;
 		}
 
