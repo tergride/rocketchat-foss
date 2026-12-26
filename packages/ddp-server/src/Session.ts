@@ -11,7 +11,7 @@ import type { Publication } from './Publication';
 import type { Server } from './Server';
 import { getClientAddress } from './clientAddress';
 import type { FanOutFrames } from './codec';
-import { SERVER_ID, SOCKJS_OPEN_FRAME, decode, encodeConnected, encodePing, encodePong, wrapForSockJs } from './codec';
+import { SERVER_ID, SOCKJS_OPEN_FRAME, decode, encodeConnected, encodeNosub, encodePing, encodePong, wrapForSockJs } from './codec';
 import { DDP_EVENTS, WS_ERRORS, WS_ERRORS_MESSAGES, TIMEOUT } from './constants';
 import type { ConnectionLifecycle } from './lifecycle';
 
@@ -19,6 +19,8 @@ type WebSocketWithSender = { _sender: { sendFrame(frame: Buffer[], cb: (err?: Er
 
 export class Session extends EventEmitter {
 	private chain = Promise.resolve();
+
+	private readonly pendingSubscriptions = new Map<string, IPacket>();
 
 	protected timeout: NodeJS.Timeout;
 
@@ -58,6 +60,7 @@ export class Session extends EventEmitter {
 		this.ws.on('close', (...args) => {
 			this.lifecycle.emit('disconnected', this);
 			this.emit('close', ...args);
+			this.pendingSubscriptions.clear();
 			this.subscriptions.clear();
 			clearTimeout(this.timeout);
 		});
@@ -96,7 +99,20 @@ export class Session extends EventEmitter {
 	}
 
 	async callSubscribe(packet: IPacket): Promise<void> {
-		this.enqueue(() => this.server.subscribe(this, packet));
+		const { id } = packet;
+		if (this.subscriptions.has(id) || this.pendingSubscriptions.has(id)) {
+			return;
+		}
+
+		this.pendingSubscriptions.set(id, packet);
+		this.enqueue(async () => {
+			// An unsubscribe may cancel this request and a later request may reuse its ID.
+			if (this.pendingSubscriptions.get(id) !== packet) {
+				return;
+			}
+			this.pendingSubscriptions.delete(id);
+			await this.server.subscribe(this, packet);
+		});
 	}
 
 	// A rejected task must not poison the chain, or every later message from this client would be dropped.
@@ -133,11 +149,11 @@ export class Session extends EventEmitter {
 				if (!packet.id) {
 					return this.ws.close(WS_ERRORS.CLOSE_PROTOCOL_ERROR);
 				}
-				const subscription = this.subscriptions.get(packet.id);
-				if (!subscription) {
+				if (this.pendingSubscriptions.delete(packet.id)) {
+					this.send(encodeNosub(packet.id));
 					return;
 				}
-				subscription.stop();
+				this.subscriptions.get(packet.id)?.stop();
 				break;
 			}
 		}

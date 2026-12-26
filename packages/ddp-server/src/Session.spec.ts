@@ -236,6 +236,52 @@ describe('Session', () => {
 			expect(ws.close).not.toHaveBeenCalled();
 		});
 
+		it('cancels a queued subscription once and lets a new subscription reuse its ID', async () => {
+			let finish!: () => void;
+			const slow = new Promise<void>((resolve) => {
+				finish = resolve;
+			});
+			jest.spyOn(server, 'call').mockReturnValue(slow);
+			const subscribe = jest.spyOn(server, 'subscribe');
+			server.publish('messages', function () {
+				this.ready();
+			});
+			const packet = { msg: 'sub', id: 's1', name: 'messages', params: ['old'] };
+
+			receive(ws, { msg: 'method', id: 'm1', method: 'slow' });
+			receive(ws, packet);
+			receive(ws, packet);
+			receive(ws, { msg: 'unsub', id: 's1' });
+			receive(ws, { msg: 'unsub', id: 's1' });
+			const replacement = { ...packet, params: ['new'] };
+			receive(ws, replacement);
+			await jest.advanceTimersByTimeAsync(0);
+
+			expect(sentPackets(ws)).toEqual([{ msg: 'nosub', id: 's1' }]);
+			expect(subscribe).not.toHaveBeenCalled();
+			finish();
+			await jest.advanceTimersByTimeAsync(0);
+
+			expect(subscribe).toHaveBeenCalledTimes(1);
+			expect(subscribe).toHaveBeenCalledWith(session, replacement);
+			expect(sentPackets(ws)).toEqual([
+				{ msg: 'nosub', id: 's1' },
+				{ msg: 'ready', subs: ['s1'] },
+			]);
+			receive(ws, { msg: 'unsub', id: 's1' });
+			expect(session.subscriptions.size).toBe(0);
+		});
+
+		it('discards queued subscriptions on disconnect', async () => {
+			const subscribe = jest.spyOn(server, 'subscribe');
+			receive(ws, { msg: 'sub', id: 's1', name: 'messages', params: [] });
+			ws.emit('close');
+			await jest.advanceTimersByTimeAsync(0);
+
+			expect(subscribe).not.toHaveBeenCalled();
+			expect(ws.send).not.toHaveBeenCalled();
+		});
+
 		it('ignores unknown message types', () => {
 			receive(ws, { msg: 'something-else' });
 

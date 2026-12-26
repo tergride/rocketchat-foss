@@ -21,7 +21,7 @@ function makeSubscription({ readyState = WebSocket.OPEN as number, connectionId 
 		ws: { readyState, close: jest.fn() },
 		sendFrames: jest.fn<Promise<void>, [unknown]>().mockResolvedValue(undefined),
 	};
-	const subscription = { client: session, connection: { id: connectionId }, stop: jest.fn() };
+	const subscription = { client: session, connection: { id: connectionId }, stop: jest.fn(), _isDeactivated: () => false };
 
 	return { eventName: 'event', subscription } as unknown as DDPSubscription & { subscription: typeof subscription };
 }
@@ -62,6 +62,34 @@ describe('Stream subscription cancellation', () => {
 		expect(sentPackets(session)).toEqual(action === 'disconnect' ? [] : [{ msg: 'nosub', id: packet.id }]);
 		expect(session.subscriptions.size).toBe(0);
 		expect(session.listenerCount('close')).toBe(0);
+		expect(rooms.subscriptions.size).toBe(0);
+	});
+
+	it.each(['unsubscribe', 'resubscribe', 'socket closing'])('skips a pending delivery after %s during the emit check', async (action) => {
+		const { server, rooms, session, packet } = setup();
+		rooms.allowRead('all');
+		await server.subscribe(session, packet);
+		session.sendFrames = jest.fn(async () => undefined);
+		let finish!: (allowed: boolean) => void;
+		const permission = new Promise<boolean>((resolve) => {
+			finish = resolve;
+		});
+		rooms.allowEmit(() => permission);
+
+		const delivery = rooms.sendToManySubscriptions(rooms.subscriptions, undefined, 'room1', [], '{"msg":"changed"}');
+		if (action === 'socket closing') {
+			session.ws.readyState = WebSocket.CLOSING;
+		} else {
+			session.subscriptions.get(packet.id)?.stop();
+			if (action === 'resubscribe') {
+				await server.subscribe(session, packet);
+			}
+		}
+		finish(true);
+		await delivery;
+
+		expect(session.sendFrames).not.toHaveBeenCalled();
+		session.emit('close');
 		expect(rooms.subscriptions.size).toBe(0);
 	});
 
@@ -144,6 +172,24 @@ describe('Stream adapter fan-out', () => {
 
 		expect(denied.subscription.client.sendFrames).not.toHaveBeenCalled();
 		expect(allowed.subscription.client.sendFrames).toHaveBeenCalledTimes(1);
+	});
+
+	it('isolates a rejected emit rule and still delivers to the next recipient', async () => {
+		const failure = new Error('emit check failed');
+		stream.allowEmit(async function (this: { connection: { id: string } }) {
+			if (this.connection.id === 'failing') {
+				throw failure;
+			}
+			return true;
+		});
+		const failing = makeSubscription({ connectionId: 'failing' });
+		const next = makeSubscription({ connectionId: 'next' });
+
+		await stream.sendToManySubscriptions(new Set([failing, next]), undefined, 'event', [], message);
+
+		expect(failing.subscription.client.sendFrames).not.toHaveBeenCalled();
+		expect(next.subscription.client.sendFrames).toHaveBeenCalledTimes(1);
+		expect(consoleError).toHaveBeenCalledWith(expect.any(String), failure);
 	});
 
 	describe('when the socket rejects the write', () => {

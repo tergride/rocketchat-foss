@@ -37,7 +37,12 @@ export const createStreamAdapter = (server: Server): StreamConstructor =>
 
 			const frames = preframe(getMsg);
 
-			for (const { subscription } of subscriptions) {
+			// A subscription added while an emit rule is pending must not receive the earlier event.
+			for (const { subscription } of [...subscriptions]) {
+				if (subscription._isDeactivated()) {
+					continue;
+				}
+
 				// Every publication in this process is our Publication, so its client is our Session.
 				const session = subscription.client as Session;
 
@@ -51,17 +56,17 @@ export const createStreamAdapter = (server: Server): StreamConstructor =>
 					continue;
 				}
 
-				if (!(await this.isEmitAllowed(subscription, eventName, ...args))) {
-					continue;
-				}
-
 				try {
+					const allowed = await this.isEmitAllowed(subscription, eventName, ...args);
+					if (!allowed || subscription._isDeactivated() || session.ws.readyState !== WebSocket.OPEN) {
+						continue;
+					}
 					await session.sendFrames(frames);
-				} catch (error: any) {
-					if (error.code === 'ERR_STREAM_DESTROYED') {
+				} catch (error) {
+					if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ERR_STREAM_DESTROYED') {
 						console.warn('Trying to send data to destroyed stream, closing connection.');
 
-						if (session.ws.readyState !== WebSocket.OPEN) {
+						if (session.ws.readyState !== WebSocket.OPEN && !subscription._isDeactivated()) {
 							subscription.stop();
 							session.ws.close();
 						}
