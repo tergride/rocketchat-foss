@@ -4,7 +4,7 @@ import { expect } from 'chai';
 import type { Response } from 'supertest';
 
 import { getCredentials, api, request, credentials } from '../../data/api-data';
-import { password } from '../../data/user';
+import { adminUsername, password } from '../../data/user';
 import { createUser, deleteUser, login } from '../../data/users.helper';
 
 async function authorizeAndExchange(loginToken: string, cId: string, cSecret: string, redirectUri: string) {
@@ -204,7 +204,7 @@ describe('[OAuth Server]', () => {
 				.expect('Content-Type', 'application/json; charset=utf-8')
 				.expect(200)
 				.expect((res: Response) => {
-					expect(res.body).to.have.property('sub', 'rocketchat.internal.admin.test');
+					expect(res.body).to.have.property('sub', credentials['X-User-Id']);
 				});
 		});
 	});
@@ -224,20 +224,20 @@ describe('[OAuth Server]', () => {
 				.expect(200)
 				.expect((res: Response) => {
 					expect(res.body).to.have.property('success', true);
-					expect(res.body).to.have.property('_id', 'rocketchat.internal.admin.test');
+					expect(res.body).to.have.property('_id', credentials['X-User-Id']);
 				});
 		});
 
 		it('should be able to use oauth credentials to access v1 endpoints (/v1/users.info)', async () => {
 			await request
 				.get(api('users.info'))
-				.query({ username: 'rocketchat.internal.admin.test' })
+				.query({ username: adminUsername })
 				.auth(accessToken, { type: 'bearer' })
 				.expect('Content-Type', 'application/json')
 				.expect(200)
 				.expect((res: Response) => {
 					expect(res.body).to.have.property('success', true);
-					expect(res.body).to.have.nested.property('user._id', 'rocketchat.internal.admin.test');
+					expect(res.body).to.have.nested.property('user._id', credentials['X-User-Id']);
 				});
 		});
 

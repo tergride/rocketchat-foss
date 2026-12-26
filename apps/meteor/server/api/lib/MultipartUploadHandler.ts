@@ -108,11 +108,14 @@ export class MultipartUploadHandler {
 		bb.on('file', (fieldname, file, info) => {
 			const { filename, mimeType } = info;
 
-			++filePendingCount;
-
 			if (options.field && fieldname !== options.field) {
 				file.resume();
 				return reject(new ClientSafeError('invalid-field'));
+			}
+
+			if (!filename) {
+				file.resume();
+				return reject(new ClientSafeError('error-invalid-name', 'File name is required'));
 			}
 
 			if (options.allowedMimeTypes && !options.allowedMimeTypes.includes(mimeType)) {
@@ -120,6 +123,7 @@ export class MultipartUploadHandler {
 				return reject(new ClientSafeError('error-invalid-file-type', `File type ${mimeType} not allowed`));
 			}
 
+			++filePendingCount;
 			const fileId = Random.id();
 			const tempFilePath = UploadFS.getTempFilePath(fileId);
 

@@ -1,3 +1,4 @@
+import { rejects } from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ReadableStream } from 'stream/web';
 
@@ -9,7 +10,7 @@ const createMockRequest = (
 	fields: Record<string, string>,
 	file?: {
 		fieldname: string;
-		filename: string;
+		filename?: string;
 		content: string | Buffer;
 		mimetype?: string;
 	},
@@ -21,7 +22,7 @@ const createMockRequest = (
 	if (file) {
 		parts.push(
 			`--${boundary}`,
-			`Content-Disposition: form-data; name="${file.fieldname}"; filename="${file.filename}"`,
+			`Content-Disposition: form-data; name="${file.fieldname}"${file.filename === undefined ? '' : `; filename="${file.filename}"`}`,
 			`Content-Type: ${file.mimetype || 'application/octet-stream'}`,
 			'',
 			file.content.toString(),
@@ -161,6 +162,13 @@ describe('getUploadFormData', () => {
 			mimetype: undefined,
 		});
 	});
+
+	for (const filename of [undefined, '']) {
+		it(`rejects an octet-stream with ${filename === undefined ? 'no' : 'an empty'} filename even when a file is optional`, async () => {
+			const request = createMockRequest({}, { fieldname: 'fileField', filename, content: 'data' });
+			await rejects(getUploadFormData({ request }, { field: 'fileField', fileOptional: true }), { error: 'error-invalid-name' });
+		});
+	}
 
 	it('should reject an oversized file', async () => {
 		const mockRequest = createMockRequest(

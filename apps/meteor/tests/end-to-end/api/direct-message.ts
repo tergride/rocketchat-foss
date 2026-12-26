@@ -265,7 +265,7 @@ describe('[Direct Messages]', () => {
 
 		after(async () => {
 			if (testDMRoom?._id) {
-				await deleteRoom({ type: 'd', roomId: testDMRoom._id });
+				await request.post(api('im.delete')).set(credentials).send({ roomId: testDMRoom._id }).expect(200);
 			}
 			if (testUser2) {
 				await deleteUser(testUser2);
@@ -364,7 +364,7 @@ describe('[Direct Messages]', () => {
 			return updatePermission('view-room-administration', ['admin']);
 		});
 
-		it('should succesfully return a list of direct messages', async () => {
+		it('should return the exact list of direct messages after creating a room', async () => {
 			await request
 				.get(api('im.list.everyone'))
 				.set(credentials)
@@ -376,7 +376,7 @@ describe('[Direct Messages]', () => {
 					expect(res.body).to.have.property('total', 1);
 					expect(res.body).to.have.property('ims').and.to.be.an('array');
 					const im = res.body.ims[0];
-					expect(im).to.have.property('_id');
+					expect(im).to.have.property('_id', testDM._id);
 					expect(im).to.have.property('t').and.to.be.eq('d');
 					expect(im).to.have.property('msgs').and.to.be.a('number');
 					expect(im).to.have.property('usernames').and.to.be.an('array');

@@ -3,7 +3,7 @@ import { ReadableStream } from 'node:stream/web';
 
 import { ClientSafeError } from '@rocket.chat/core-services';
 import type { ValidateFunction } from 'ajv';
-import busboy from 'busboy';
+import busboy, { type FileInfo } from 'busboy';
 
 import { getMimeType } from '../../../lib/mimeTypes';
 
@@ -109,14 +109,15 @@ export async function getUploadFormData<
 		return resolve(uploadedFile);
 	}
 
-	function onFile(
-		fieldname: string,
-		file: Readable & { truncated: boolean },
-		{ filename, encoding, mimeType: mimetype }: { filename: string; encoding: string; mimeType: string },
-	) {
+	function onFile(fieldname: string, file: Readable & { truncated: boolean }, { filename, encoding, mimeType: mimetype }: FileInfo) {
 		if (options.field && fieldname !== options.field) {
 			file.resume();
 			return reject(new ClientSafeError('invalid-field'));
+		}
+
+		if (!filename) {
+			file.resume();
+			return reject(new ClientSafeError('error-invalid-name', 'File name is required'));
 		}
 
 		const fileChunks: Uint8Array[] = [];
