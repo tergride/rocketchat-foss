@@ -19,7 +19,8 @@ Accounts.onLogin((info: ILoginAttempt) => {
 	}
 
 	const { resume } = methodArguments.find((arg) => 'resume' in arg) ?? {};
-	const loginToken = resume ? hashLoginToken(resume) : '';
+	// Meteor has already stored the hashed token for a fresh login on this connection.
+	const loginToken = resume ? hashLoginToken(resume) : Accounts._getLoginToken(info.connection.id);
 	const instanceId = InstanceStatus.id();
 	const clientAddress = info.connection.clientAddress || getHeader(httpHeaders, 'x-real-ip');
 	const userAgent = getHeader(httpHeaders, 'user-agent');
@@ -35,7 +36,7 @@ Accounts.onLogin((info: ILoginAttempt) => {
 		host,
 	});
 
-	if (!loginToken) {
+	if (!resume) {
 		deviceManagementEvents.emit('device-login', { userId: info.user._id, userAgent, clientAddress });
 	}
 });

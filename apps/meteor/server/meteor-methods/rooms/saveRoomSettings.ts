@@ -247,7 +247,7 @@ type RoomSettingsSavers = {
 		value: RoomSettings[TRoomSetting];
 		room: IRoom;
 		rid: IRoom['_id'];
-	}) => void | Promise<void>;
+	}) => void | Promise<void | 'notified'>;
 };
 
 const settingSavers: RoomSettingsSavers = {
@@ -268,8 +268,9 @@ const settingSavers: RoomSettingsSavers = {
 		if (!value && !room.topic) {
 			return;
 		}
-		if (value !== room.topic) {
-			await saveRoomTopic(rid, value, user);
+		if (value !== room.topic && (await saveRoomTopic(rid, value, user))) {
+			// The topic system message already publishes the room with its new message count.
+			return 'notified' as const;
 		}
 	},
 	async roomAnnouncement({ value, room, rid, user }) {
@@ -404,7 +405,7 @@ const validate = <TRoomSetting extends keyof RoomSettings>(
 	return validator?.(params);
 };
 
-async function save<TRoomSetting extends keyof RoomSettings>(
+function save<TRoomSetting extends keyof RoomSettings>(
 	setting: TRoomSetting,
 	params: {
 		userId: IUser['_id'];
@@ -415,7 +416,7 @@ async function save<TRoomSetting extends keyof RoomSettings>(
 	},
 ) {
 	const saver = settingSavers[setting];
-	await saver?.(params);
+	return saver?.(params);
 }
 
 export async function saveRoomSettings(
@@ -502,17 +503,21 @@ export async function saveRoomSettings(
 	}
 
 	// saving data
+	let roomNotified = false;
 	for (const setting of Object.keys(settings) as (keyof RoomSettings)[]) {
-		await save(setting, {
+		const result = await save(setting, {
 			userId,
 			user: user as RequiredField<IUser, 'username' | 'name'>,
 			value: settings[setting],
 			room,
 			rid,
 		});
+		roomNotified = result === 'notified';
 	}
 
-	void notifyOnRoomChangedById(rid);
+	if (!roomNotified) {
+		void notifyOnRoomChangedById(rid);
+	}
 
 	return {
 		result: true,

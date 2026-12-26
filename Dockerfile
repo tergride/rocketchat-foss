@@ -1,5 +1,6 @@
 FROM denoland/deno:bin-1.37.1@sha256:20b510f4547d0efa1284a249ad4f37a40f46f67aa97c1a33a1e99ede19665af0 AS deno
-FROM node:24.22.3-bookworm@sha256:49f7adaf9f1574bc45c20ea317139b39a59d7e758d0e93745e112fd85cb42623 AS nodebase
+# Meteor's uWebSockets.js binary needs glibc >= 2.38.
+FROM node:24.24.0-trixie@sha256:d1ad65ef0c4244223de9fb5fb5752cf756231585484fd1de67e1d66e156ca4c5 AS nodebase
 
 FROM nodebase AS build
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -15,6 +16,7 @@ ENV HOME=/home/node PATH="/home/node/.meteor:${PATH}" \
 RUN <<'BOOTSTRAP'
 set -eu
 test "$(uname -m)" = x86_64
+test "$(node -p process.versions.node)" = 24.24.0
 curl -fsSL --retry 4 --retry-all-errors https://static.meteor.com/packages-bootstrap/3.5.2/meteor-bootstrap-os.linux.x86_64.tar.gz -o meteor.tgz
 echo 'e18c1c1eb1660fd054d9e6de4871edf8b0cc5d35b50e7147b3c8f54a5b489c08  meteor.tgz' | sha256sum -c -
 tar -xzf meteor.tgz
@@ -120,7 +122,7 @@ node /home/node/src/scripts/release-bundle.mjs
 BUNDLE
 
 FROM nodebase AS server
-ARG FOSS_RELEASE=9.1.0-r13
+ARG FOSS_RELEASE=9.1.0-r14
 LABEL org.opencontainers.image.title="Rocket.Chat FOSS" \
       org.opencontainers.image.version="${FOSS_RELEASE}" \
       org.opencontainers.image.base.revision="e206626ed35f1f72b23fc00418ae5054187b3340"
@@ -139,8 +141,10 @@ test "$size" -lt 800000000
 test -s main.js
 test -s LICENSE
 test -s programs/server/assets/app/vite-manifest.json
+test "$(node -p process.versions.node)" = 24.24.0
 cd programs/server/npm/node_modules
 node -e 'for (const name of ["ws", "isolated-vm", "sodium-native", "sharp", "promise.allsettled"]) require("./" + name)'
+node -e 'const uws = require("./meteor/ddp-server/node_modules/uWebSockets.js"); require("node:assert/strict").equal(typeof uws.App, "function")'
 CHECK
 EXPOSE 3000
 CMD ["node", "main.js"]

@@ -189,12 +189,30 @@ describe('saveRoomSettings', () => {
 	});
 
 	describe('saving', () => {
-		it('should accept one setting by name, post a system message and tell clients the room changed', async () => {
+		it('should notify once when the topic system message already publishes the updated room', async () => {
+			// MessageService.saveSystemMessage calls notifyOnRoomChangedById after incrementing the message count.
+			saveSystemMessage.callsFake(() => findRoomsByIds([rid]));
 			expect(await saveRoomSettings(userId, rid, 'roomTopic', 'new')).to.deep.equal({ result: true, rid });
 
 			expect(roomWrites.setTopicById.calledOnceWith(rid, 'new')).to.be.true;
 			expect(saveSystemMessage.calledOnceWith('room_changed_topic', rid, 'new', user)).to.be.true;
 			expect(findRoomsByIds.calledOnceWith([rid])).to.be.true;
+		});
+
+		it('should still publish settings saved after the topic system message', async () => {
+			saveSystemMessage.callsFake(() => findRoomsByIds([rid]));
+			await saveRoomSettings(userId, rid, { roomTopic: 'new', joinCode: '1234' });
+
+			sinon.assert.calledTwice(findRoomsByIds);
+			sinon.assert.callOrder(findRoomsByIds, roomWrites.setJoinCodeById, findRoomsByIds);
+		});
+
+		it('should keep the final notification if there was no topic system message', async () => {
+			givenRoom({ topic: 'same' });
+			await saveRoomSettings(userId, rid, { joinCode: '1234', roomTopic: 'same' });
+
+			sinon.assert.notCalled(saveSystemMessage);
+			sinon.assert.calledOnceWithExactly(findRoomsByIds, [rid]);
 		});
 
 		const textSettings = [
