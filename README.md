@@ -1,35 +1,30 @@
 # Rocket.Chat FOSS 9.1.0-r20
 
-Исходный код [Rocket.Chat 9.1.0](https://github.com/RocketChat/Rocket.Chat/tree/e206626ed35f1f72b23fc00418ae5054187b3340) с доработками интерфейса, русской локализации и службы статусов пользователей. Сборка работает без модулей Enterprise.
+**English** · [Русский](README.ru.md)
 
-[Dockerfile](Dockerfile) собирает сервер и веб-клиент. [Docker Compose](compose.yaml) запускает один экземпляр Rocket.Chat и MongoDB 8.0.40 с одноузловым набором реплик `rs0`.
+This build of [Rocket.Chat 9.1.0](https://github.com/RocketChat/Rocket.Chat/tree/e206626ed35f1f72b23fc00418ae5054187b3340) includes changes to the web interface, Russian translations, and the user presence service. It runs without Enterprise modules.
 
-В r20 исправлен рост области сообщений в WebKit при изменении размеров окна. Корневой блок интерфейса может сжиматься по высоте, поэтому поле ввода остаётся в пределах окна.
+The [Dockerfile](Dockerfile) builds the server and web client. [Docker Compose](compose.yaml) runs one Rocket.Chat instance and MongoDB 8.0.40 with a single-node replica set named `rs0`.
 
-В r19 команда `/mute` завершает работу после уведомления о неизвестном пользователе. В списке сообщений веб-клиент объединяет повторные изменения размеров строк до следующего кадра. Для этого к `virtua` 0.49.3 применяется [локальная правка](.yarn/patches/virtua-npm-0.49.3-chat-row-resize.patch). При обновлении библиотеки проверьте необходимость этой правки по тестам прокрутки в Chrome, Firefox и WebKit.
+| Task | Start here |
+| --- | --- |
+| Install from source | [Requirements](#requirements) and [build instructions](#1-build-rocketchat-and-pull-the-mongodb-image) |
+| Deploy offline | [Prepare an archive](#prepare-an-archive-for-offline-installation) or [install from an existing archive](#install-from-an-archive) |
+| Upgrade an existing server | [Upgrade from r19](#upgrade-from-r19) |
+| Check a running server | [Verify the installation](#4-verify-the-installation) and review [deployment settings](#deployment-settings) |
+| Compare releases | [Changes and compatibility](#changes-and-compatibility) |
 
-В r18 обновлена KaTeX до 0.19.1. Для ссылок на защищённые файлы используется `jose`, для метрик — `@prometheus-io/client`, для обработки трассировок — `@opentelemetry/sdk-trace`. Прямые зависимости от `nats` и `@slack/rtm-api` исключены. Версии Meteor 3.5.2, MongoDB 8.0.40, драйвера MongoDB 6.16.0 и BSON 6.10.4 сохранены. Сборка и запуск используют Node.js 24.24.0 LTS и Debian 13 (Trixie).
+> **Before you start.** This configuration runs MongoDB without authentication on an internal Docker network. Use a trusted host. Before deploying to production, enable MongoDB authentication, restrict access to the database network, and configure backups.
 
-При передаче двоичной части `multipart/form-data` укажите непустое имя файла в параметре `filename`. Сервер возвращает HTTP 400 с `errorType: error-invalid-name`, если имя отсутствует или пусто. Это относится к обработчикам файлов в комнатах и к загрузкам через формы, например к созданию эмодзи. Текстовые поля и формы без необязательного файла не требуют `filename`. Веб-клиент сам задаёт имя при вставке скриншота из буфера обмена.
+## Requirements
 
-Если у вас уже есть архив образов и `compose.yaml` одного выпуска, переходите к разделу [Установка из архива](#установка-из-архива). Для работающего сервера начните с раздела [Обновление с r19](#обновление-с-r19).
+- Docker with BuildKit and a version of Docker Compose that supports `start_interval` and `up --wait`. The target platform is `linux/amd64`. On Windows, use Docker Desktop with WSL 2 in Linux container mode.
+- For the build, we recommend allocating 16 GiB of RAM to Docker and at least 30 GiB of disk space for images and cache.
+- The build host needs access to Docker Hub, npm, the Meteor servers, `releases.rocket.chat`, and `proxy.golang.org`. The image build installs Node.js, Yarn, and Meteor.
 
-### Совместимость с r17
+## 1. Build Rocket.Chat and pull the MongoDB image
 
-- Ссылки на файлы сохраняют HS256, срок действия в один час, аудиторию и привязку к файлу и комнате. Для секретов из чётного числа шестнадцатеричных символов подпись и проверка используют байты hex. В r17 так работала только проверка, поэтому часть собственных ссылок не открывалась. При обновлении и откате секрет менять не нужно.
-- У монолитной сборки локальный брокер событий. Для неё не задавайте `TRANSPORTER`. Вариант с отдельным транспортом NATS в этот образ не входит.
-- Slack Bridge поддерживает Socket Mode через Bolt. Старый клиент RTM удалён. Если ранее был выбран RTM, флаг `SlackBridge_UseLegacy` блокирует подключение. Старый API-токен скрыт и не используется. Чтобы настроить Socket Mode, снимите блокировку и задайте токены бота и приложения и секрет подписи. Для нескольких рабочих пространств укажите согласованные строки во всех трёх полях. Для скачивания закрытых вложений токен бота передаётся только на `https://files.slack.com`.
-- Настройки Prometheus, имена метрик приложения и три дополнительных счётчика сборщика мусора сохранены. Для сброса применяется публичный метод реестра. Две новые метрики Node.js отражают загрузку цикла событий. Трассировка включается по-прежнему через `TRACING_ENABLED`. Зависимость SDK от `@opentelemetry/sdk-trace-base` сохранена для совместимости.
-
-## Требования
-
-- Docker с BuildKit и Docker Compose с поддержкой `start_interval` и `up --wait`. Целевая платформа — `linux/amd64`. На Windows используйте Docker Desktop с WSL 2 в режиме Linux-контейнеров.
-- Для сборки рекомендуется выделить Docker 16 ГиБ оперативной памяти и не менее 30 ГиБ на диске под образы и кэш.
-- На машине сборки нужен доступ к Docker Hub, npm, серверам Meteor, `releases.rocket.chat` и `proxy.golang.org`. Node.js, Yarn и Meteor устанавливаются внутри образа.
-
-## 1. Соберите Rocket.Chat и загрузите образ MongoDB
-
-Выполните команды в корне репозитория, где находятся `Dockerfile` и `compose.yaml`. Для сборки нужны и скрытые файлы, включая `.yarn`, `.yarnrc.yml`, `.docker/links` и `apps/meteor/.meteor`.
+Run these commands from the repository root, alongside `Dockerfile` and `compose.yaml`. Keep hidden files and directories in the build context, including `.yarn`, `.yarnrc.yml`, `.docker/links`, and `apps/meteor/.meteor`.
 
 ```sh
 docker compose config --quiet
@@ -37,92 +32,50 @@ docker build --platform linux/amd64 --progress plain --tag local/rocketchat-foss
 docker compose pull mongo
 ```
 
-Сборка проверяет наличие обязательных бинарных файлов, запускает тесты упаковки и загружает `ws`, `isolated-vm`, `sodium-native`, `sharp`, `promise.allsettled` и `uWebSockets.js` от имени `node`. Лимит для `/app/bundle` в готовом образе составляет 800 000 000 байт по `du -sb` с учётом жёстких ссылок. При смене платформы или обновлении зависимостей проверьте список бинарных файлов в `scripts/release-bundle.mjs` и заново оцените лимит. Одинаковые файлы с совпадающими правами и владельцами используют жёсткие ссылки. Для изменения кода пересоберите образ.
+The build checks for required binaries, runs packaging tests, and loads `ws`, `isolated-vm`, `sodium-native`, `sharp`, `promise.allsettled`, and `uWebSockets.js` as the `node` user. The final image limits `/app/bundle` to 800,000,000 bytes as measured by `du -sb`, counting hard links once. Identical files with matching permissions and ownership share hard links. When changing platforms or dependencies, review the binaries in `scripts/release-bundle.mjs` and reassess the size limit. Rebuild the image after changing the source.
 
-Для сравнения полного размера двух локальных образов выполните на одном Docker Engine команду `docker image inspect --format '{{.RepoTags}} {{.Size}}' local/rocketchat-foss:9.1.0-r19 local/rocketchat-foss:9.1.0-r20`. Общие слои учитываются в размере каждого образа.
+To run the chat server on this machine, [configure the workspace URL](#2-configure-the-workspace-url). To transfer the images to another host, [prepare an archive](#prepare-an-archive-for-offline-installation).
 
-Если чат будет работать на этой же машине, переходите к шагу 2.
+## 2. Configure the workspace URL
 
-### Подготовка архива для установки без интернета
+By default, the chat is available only on the server at [http://127.0.0.1:3000](http://127.0.0.1:3000). This setup needs no additional configuration.
 
-На машине сборки присвойте образу MongoDB локальный тег и сохраните оба образа в архив.
-
-```sh
-docker image tag mongo@sha256:409c6c0c62512e19f2b24460e17d5114ed147d555ef4b782d72c902cb816c81c local/rocketchat-mongo:8.0.40
-docker image save --output rocketchat-9.1.0-r20.tar local/rocketchat-foss:9.1.0-r20 local/rocketchat-mongo:8.0.40
-```
-
-### Установка из архива
-
-Поместите `rocketchat-9.1.0-r20.tar` и `compose.yaml` в один каталог на сервере. Сверьте SHA-256 обоих файлов с контрольными суммами выпуска или с результатами на машине сборки. В Linux используйте `sha256sum`, в PowerShell — `Get-FileHash`. Загрузите образы на сервере.
-
-```sh
-docker image load --input rocketchat-9.1.0-r20.tar
-```
-
-При новой установке в файле `.env` рядом с `compose.yaml` укажите локальный образ MongoDB.
-
-```dotenv
-MONGO_IMAGE=local/rocketchat-mongo:8.0.40
-```
-
-Затем переходите к [настройке адреса чата](#2-настройте-адрес-чата).
-
-### Обновление с r19
-
-1. Создайте резервную копию MongoDB, загруженных файлов, действующего `compose.yaml` и `.env`. Оставьте образ r19 для отката.
-2. Соберите образ r20 или [загрузите его из архива](#установка-из-архива) в отдельном каталоге.
-3. В рабочем `compose.yaml` замените только `services.chat.image` на `local/rocketchat-foss:9.1.0-r20`. Сохраните имя проекта, тома и параметры подключения к MongoDB.
-
-Если MongoDB уже запущена и имеет статус `healthy`, выполните команды в рабочем каталоге проекта. Они обновят только чат. Начальные учётные данные администратора повторно задавать не нужно.
-
-```sh
-docker compose config --quiet
-docker compose up -d --no-deps --wait --wait-timeout 300 --pull never chat
-```
-
-Перейдите к [проверке установки](#4-проверьте-установку). Проверьте вход, доступ к старым сообщениям и вложениям, доставку нового сообщения и обновление статуса собеседника.
-
-## 2. Настройте адрес чата
-
-По умолчанию чат доступен только на сервере по адресу [http://127.0.0.1:3000](http://127.0.0.1:3000). Для этого варианта дополнительные настройки не нужны.
-
-Если порт занят, добавьте в `.env` рядом с `compose.yaml` две строки.
+If the port is in use, add both lines below to a file named `.env` next to `compose.yaml`.
 
 ```dotenv
 HTTP_PORT=3100
 ROOT_URL=http://127.0.0.1:3100
 ```
 
-Для доступа из сети настройте на том же сервере обратный прокси с HTTPS и поддержкой WebSocket. Направьте запросы на `127.0.0.1` и порт, указанный в `HTTP_PORT` (по умолчанию `3000`). В `.env` задайте внешний адрес без завершающего слеша, например `ROOT_URL=https://chat.example.org`.
+For network access, configure a reverse proxy on the same host with HTTPS and WebSocket support. Forward requests to `127.0.0.1` on the port specified by `HTTP_PORT` (default `3000`). In `.env`, set the external URL without a trailing slash, for example `ROOT_URL=https://chat.example.org`.
 
-## 3. Запустите сервер и создайте администратора
+## 3. Start the server and create the administrator
 
-В каталоге с `compose.yaml` выполните команды для своей оболочки. При первом запуске с пустой базой сервер создаст пользователя `admin` с указанными почтой и паролем. Мастер настройки и саморегистрация отключены.
+In the directory containing `compose.yaml`, run the commands for your shell. On first startup with an empty database, the server creates the `admin` account with the email address and password you provide. The setup wizard and self-registration are disabled.
 
 **PowerShell 7**
 
 ```powershell
-$env:RC_FIRST_ADMIN_EMAIL = Read-Host "Почта администратора"
-$env:RC_FIRST_ADMIN_PASSWORD = Read-Host "Пароль администратора" -MaskInput
+$env:RC_FIRST_ADMIN_EMAIL = Read-Host "Administrator email"
+$env:RC_FIRST_ADMIN_PASSWORD = Read-Host "Administrator password" -MaskInput
 docker compose up -d --wait --wait-timeout 300 --pull never
 ```
 
 **Bash**
 
 ```bash
-read -r -p "Почта администратора: " RC_FIRST_ADMIN_EMAIL
-read -r -s -p "Пароль администратора: " RC_FIRST_ADMIN_PASSWORD
+read -r -p "Administrator email: " RC_FIRST_ADMIN_EMAIL
+read -r -s -p "Administrator password: " RC_FIRST_ADMIN_PASSWORD
 echo
 export RC_FIRST_ADMIN_EMAIL RC_FIRST_ADMIN_PASSWORD
 docker compose up -d --wait --wait-timeout 300 --pull never
 ```
 
-Откройте адрес из `ROOT_URL`, войдите как `admin` и проверьте доступ к панели администрирования. Повторный запуск с другими значениями переменных не меняет пароль созданной учётной записи.
+Open the address in `ROOT_URL`, sign in as `admin`, and check that you can access the administration panel. Changing the environment variables on a subsequent startup does not reset the existing account's password.
 
-### Удалите начальный пароль из окружения
+### Remove the initial password from the environment
 
-Пока контейнер хранит пароль в переменных окружения, его могут прочитать пользователи с доступом к Docker. После успешного входа очистите переменные в том же терминале.
+Anyone with Docker access can read the password while it remains in the container environment. After signing in successfully, clear the variables in the same terminal.
 
 **PowerShell 7**
 
@@ -136,13 +89,13 @@ Remove-Item Env:RC_FIRST_ADMIN_EMAIL, Env:RC_FIRST_ADMIN_PASSWORD
 unset RC_FIRST_ADMIN_EMAIL RC_FIRST_ADMIN_PASSWORD
 ```
 
-Пересоздайте контейнер чата без начальных учётных данных и снова войдите как `admin`.
+Recreate the chat container without the initial credentials and sign in again as `admin`.
 
 ```sh
 docker compose up -d --no-deps --force-recreate --wait --wait-timeout 300 --pull never chat
 ```
 
-## 4. Проверьте установку
+## 4. Verify the installation
 
 ```sh
 docker compose ps -a
@@ -150,24 +103,92 @@ docker compose exec -T mongo mongosh --quiet --eval "db.hello().isWritablePrimar
 docker compose exec -T chat node -e "fetch('http://127.0.0.1:3000/api/info').then(r=>r.json()).then(i=>console.log(i.version, i.fossBuild, i.workspaceUrl))"
 ```
 
-- У `mongo` и `chat` должен быть статус `healthy`. Сервис `mongo-init` после настройки `rs0` завершается с кодом `0`.
-- MongoDB должна вернуть `true`.
-- Последняя команда без авторизации выводит сокращённую версию Rocket.Chat (`9.1`), выпуск FOSS (`9.1.0-r20`) и адрес чата. Сверяйте выпуск по полю `fossBuild`, а адрес — с `ROOT_URL`.
-- Compose проверяет `/readyz` и `/api/info`. При недоступной MongoDB, перегрузке или несовпадении адреса или версии три последовательные неудачные проверки переводят контейнер в `unhealthy`. Для проверки готовности на обратном прокси используйте `/readyz`.
+- Both `mongo` and `chat` should be `healthy`. The `mongo-init` service exits with code `0` after configuring `rs0`.
+- MongoDB should return `true`.
+- The last command requires no authentication. It prints the shortened Rocket.Chat version (`9.1`), the FOSS release (`9.1.0-r20`), and the workspace URL. Check `fossBuild` for the exact release and compare the URL to `ROOT_URL`.
+- Compose checks `/readyz` and `/api/info`. An unavailable MongoDB instance, high load, or a URL or release mismatch can cause failures. Three consecutive failures mark the container as `unhealthy`. Use `/readyz` for readiness checks on the reverse proxy.
 
-Если запуск не удался, проверьте журналы командой `docker compose logs --tail 80 chat mongo-init mongo`.
+If startup fails, inspect the logs with `docker compose logs --tail 80 chat mongo-init mongo`.
 
-## Параметры установки
+## Prepare an archive for offline installation
 
-- Когда автор упоминает пользователя вне комнаты, он может закрыть подсказку, пригласить пользователя или отправить ему в личном сообщении ссылку. Сервер проверяет авторство, состав комнаты и действующие права. Для этих действий доступен только `POST /api/apps/ui.interaction/mention-core`. Установка приложений остаётся отключённой.
+On the build host, tag the MongoDB image locally and save both images in one archive.
 
-- Если внешний сервис аватаров (`Accounts_AvatarExternalProviderUrl`) недоступен или возвращает ошибку, сервер показывает инициалы пользователя. Этот ответ не кэшируется, поэтому при следующем запросе сервер снова обращается к сервису.
-- Служба статусов рассчитана на один процесс Rocket.Chat. Запускайте одну реплику `chat`.
-- При автоматическом переходе в «Нет на месте» веб-клиент возвращает статус «В сети» при первой активности. Выбранный вручную статус сохраняется. После восстановления связи клиент повторно запрашивает статусы видимых пользователей и подписывается на их обновления.
-- В панели статусов показаны текущее число подключений DDP и пик с последнего сброса статистики или запуска сервера. Пик не ограничивает число подключений.
-- Настройка «Отключить трансляцию присутствия» в разделе «Устранение неполадок» действует и после перезапуска. Чтобы снова включить трансляцию из панели статусов или через `POST /api/v1/presence.enableBroadcast`, нужны `manage-user-status` и право изменять эту настройку. Если отключение задано через `OVERWRITE_SETTING_Troubleshoot_Disable_Presence_Broadcast=true`, сначала измените конфигурацию сервера.
-- Учётные записи создаёт администратор. По умолчанию отключены почтовые уведомления, подтверждение входа по почте, Livechat и федерация.
-- MongoDB доступна только во внутренней сети Docker и работает без аутентификации. Используйте доверенный хост. Перед вводом в эксплуатацию настройте аутентификацию MongoDB, ограничьте доступ к сети базы и настройте резервное копирование.
-- Данные MongoDB и загруженные файлы хранятся в томах `mongo-data`, `mongo-config` и `uploads`. Для остановки используйте `docker compose stop`, для повторного запуска — `docker compose up -d --wait --wait-timeout 300 --pull never`. Команда `docker compose down -v` удаляет тома.
+```sh
+docker image tag mongo@sha256:409c6c0c62512e19f2b24460e17d5114ed147d555ef4b782d72c902cb816c81c local/rocketchat-mongo:8.0.40
+docker image save --output rocketchat-9.1.0-r20.tar local/rocketchat-foss:9.1.0-r20 local/rocketchat-mongo:8.0.40
+```
 
-Условия распространения приведены в [LICENSE](LICENSE).
+## Install from an archive
+
+Place `rocketchat-9.1.0-r20.tar` and `compose.yaml` in the same directory on the server. Compare the SHA-256 checksums of both files with the release checksums or the values from the build host. Use `sha256sum` on Linux or `Get-FileHash` in PowerShell. Load the images on the server.
+
+```sh
+docker image load --input rocketchat-9.1.0-r20.tar
+```
+
+For a new installation, specify the local MongoDB image in `.env` next to `compose.yaml`.
+
+```dotenv
+MONGO_IMAGE=local/rocketchat-mongo:8.0.40
+```
+
+Continue with [workspace URL configuration](#2-configure-the-workspace-url).
+
+## Upgrade from r19
+
+1. Back up MongoDB, uploaded files, the active `compose.yaml`, and `.env`. Keep the r19 image for rollback.
+2. Build the r20 image or [load it from an archive](#install-from-an-archive) in a separate directory.
+3. In the active `compose.yaml`, change only `services.chat.image` to `local/rocketchat-foss:9.1.0-r20`. Keep the project name, volumes, and MongoDB connection settings.
+
+If MongoDB is already running and `healthy`, run the following commands in the active project directory. They update only the chat service. You can leave the initial administrator credentials unset.
+
+```sh
+docker compose config --quiet
+docker compose up -d --no-deps --wait --wait-timeout 300 --pull never chat
+```
+
+[Verify the installation](#4-verify-the-installation). Check that you can sign in, open existing messages and attachments, send and receive a new message, and see another user's status change.
+
+## Deployment settings
+
+### Data and accounts
+
+- Administrators create accounts. Email notifications, email-based two-factor authentication, Livechat, and federation are disabled by default.
+- The `mongo-data`, `mongo-config`, and `uploads` volumes store MongoDB data and uploaded files.
+- Run `docker compose stop` to stop the services and `docker compose up -d --wait --wait-timeout 300 --pull never` to start them again. Running `docker compose down -v` deletes the volumes.
+
+### User presence
+
+- The presence service supports a single Rocket.Chat process. Run one replica of `chat`.
+- When the web client automatically marks a user as away, the first activity restores their online status. The client preserves manually selected statuses. After reconnecting, it requests fresh statuses for visible users and subscribes to updates.
+- The presence panel shows the current DDP connection count and the peak since the last statistics reset or server start. The peak does not limit connections.
+- The setting that disables presence broadcasts under **Troubleshooting** persists across restarts. To re-enable broadcasts from the presence panel or via `POST /api/v1/presence.enableBroadcast`, you need `manage-user-status` and permission to change that setting. If `OVERWRITE_SETTING_Troubleshoot_Disable_Presence_Broadcast=true` enforces the setting, update the server configuration first.
+
+### Mentions and avatars
+
+- When a message mentions someone outside the room, the author can dismiss the prompt, invite that person, or send them a link in a direct message. The server verifies authorship, membership, and permissions. Only `POST /api/apps/ui.interaction/mention-core` handles these actions. App installation remains disabled.
+- If the external avatar provider (`Accounts_AvatarExternalProviderUrl`) is unavailable or returns an error, the server displays the user's initials. This fallback is not cached, so the next request retries the provider.
+
+### File uploads through the API
+
+Supply a nonempty `filename` for each binary part of a `multipart/form-data` request. A missing or empty filename returns HTTP 400 with `errorType: error-invalid-name`. This applies to room uploads and form uploads such as custom emoji. Text fields and forms that omit an optional file do not require `filename`. The web client provides a filename when pasting a screenshot from the clipboard.
+
+## Changes and compatibility
+
+In r20, resizing the window in WebKit no longer causes the message area to grow beyond the viewport. The root element can shrink vertically, keeping the message box in view.
+
+In r19, `/mute` stops after notifying the user about an unknown username. The web client batches repeated message row resizes until the next frame using a [local patch](.yarn/patches/virtua-npm-0.49.3-chat-row-resize.patch) for `virtua` 0.49.3. When upgrading the library, run the scrolling tests in Chrome, Firefox, and WebKit to determine whether the patch is still necessary.
+
+In r18, KaTeX was upgraded to 0.19.1. Protected file links use `jose`, metrics use `@prometheus-io/client`, and traces use `@opentelemetry/sdk-trace`. The build removes direct dependencies on `nats` and `@slack/rtm-api`. It retains Meteor 3.5.2, MongoDB 8.0.40, MongoDB driver 6.16.0, and BSON 6.10.4. The build and runtime use Node.js 24.24.0 LTS and Debian 13 (Trixie).
+
+To compare the full sizes of two local images on the same Docker Engine, run `docker image inspect --format '{{.RepoTags}} {{.Size}}' local/rocketchat-foss:9.1.0-r19 local/rocketchat-foss:9.1.0-r20`. Each image's reported size includes shared layers.
+
+### Compatibility with r17
+
+- File links retain HS256, a one-hour lifetime, the same audience, and the file and room bindings. For secrets with an even number of hexadecimal digits, signing and verification both use decoded bytes. In r17, only verification did this, causing some links to fail. Keep the existing secret when upgrading or rolling back.
+- The monolithic build uses a local event broker. Leave `TRANSPORTER` unset. This image does not include a separate NATS transport.
+- Slack Bridge supports Socket Mode through Bolt. The legacy RTM client has been removed. If RTM was previously selected, `SlackBridge_UseLegacy` blocks the connection. The old API token is hidden and unused. To configure Socket Mode, clear the flag and provide the bot token, app token, and signing secret. For multiple workspaces, keep the entries in all three fields in the same order. When downloading private attachments, the bridge sends the bot token only to `https://files.slack.com`.
+- Prometheus settings, application metric names, and three additional garbage collection counters are preserved. Resets use the public registry method. Two new Node.js metrics track event loop activity. Set `TRACING_ENABLED` to enable tracing as before. The SDK retains its dependency on `@opentelemetry/sdk-trace-base` for compatibility.
+
+See [LICENSE](LICENSE) for distribution terms.
