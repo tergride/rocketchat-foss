@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 
 import { expect } from 'chai';
 
-import { isLoginAttempt } from './ILoginAttempt';
+import { getLoginUsername, getResumeToken, isLoginAttempt } from './ILoginAttempt';
 
 const password = { digest: 'abc123', algorithm: 'sha-256' };
 
@@ -17,6 +17,45 @@ const attempt = (methodArgument: Record<string, unknown>, overrides: Record<stri
 });
 
 describe('isLoginAttempt', () => {
+	describe('password reset', () => {
+		const reset = (methodArguments: unknown[], type = 'password') => attempt({}, { type, methodName: 'resetPassword', methodArguments });
+		const digest = { algorithm: 'sha-256', digest: 'a'.repeat(64) };
+
+		it('accepts both Meteor password forms without interpreting either argument as a login selector', () => {
+			for (const value of ['replacement', digest]) {
+				const data: unknown = reset(['token', value]);
+				if (!isLoginAttempt(data)) {
+					throw new Error('Rejected reset arguments');
+				}
+				expect(getLoginUsername(data)).to.be.undefined;
+				expect(getResumeToken(data)).to.be.undefined;
+			}
+		});
+
+		it('keeps object arguments for all other methods', () => {
+			expect(isLoginAttempt(attempt({}, { methodArguments: ['token', 'replacement'] }))).to.be.false;
+			expect(isLoginAttempt(reset(['token', 'replacement'], 'resume'))).to.be.false;
+			expect(isLoginAttempt(reset([{ resume: 'token' }]))).to.be.false;
+			const data: unknown = attempt({ resume: 'session' }, { type: 'resume' });
+			expect(isLoginAttempt(data) && getResumeToken(data)).to.equal('session');
+		});
+
+		it('rejects missing, extra and mistyped arguments before login hooks run', () => {
+			for (const args of [
+				['token'],
+				['', 'password'],
+				['token', 'password', 'extra'],
+				[123, 'password'],
+				['token', null],
+				['token', { ...digest, resume: 'not-a-session' }],
+				['token', { ...digest, algorithm: 'other' }],
+				['token', { ...digest, digest: 'short' }],
+			]) {
+				expect(isLoginAttempt(reset(args))).to.be.false;
+			}
+		});
+	});
+
 	describe('valid payloads', () => {
 		it('accepts a password login with username', () => {
 			expect(isLoginAttempt(attempt({ user: { username: 'admin' }, password }))).to.be.true;

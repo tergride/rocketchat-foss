@@ -32,7 +32,13 @@ const lastFailedAt = new Date('2026-11-04T10:00:00.000Z');
 const rocketCat = { _id: 'rocket.cat', username: 'rocket.cat' };
 const alertRoom = { _id: 'security-room', name: 'security' };
 
-const loginAs = (username?: string) => ({ methodArguments: [{ user: username ? { username } : undefined }] }) as ILoginAttempt;
+const loginAs = (username?: string): ILoginAttempt => ({
+	type: 'password',
+	allowed: false,
+	methodName: 'login',
+	methodArguments: [{ user: username ? { username } : undefined }],
+	connection: { id: 'socket', clientAddress: '127.0.0.1', httpHeaders: {}, close: sinon.stub(), onClose: sinon.stub() },
+});
 
 describe('restrictLoginAttempts', () => {
 	before(() => {
@@ -114,6 +120,13 @@ describe('restrictLoginAttempts', () => {
 	});
 
 	describe('by user', () => {
+		it('does not use a reset token as a username for rate limiting', async () => {
+			const reset: ILoginAttempt = { ...loginAs(), methodName: 'resetPassword', methodArguments: ['reset-token', 'replacement'] };
+
+			expect(await isValidAttemptByUser(reset)).to.be.true;
+			sinon.assert.notCalled(ServerEvents.findLastFailedAttemptByUsername);
+		});
+
 		it('should block a username that reached the failed attempt limit', async () => {
 			expect(await isValidAttemptByUser(loginAs('alice'))).to.be.false;
 		});

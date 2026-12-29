@@ -41,6 +41,21 @@ describe('SAU login tracking', () => {
 		sinon.assert.calledOnceWithExactly(deviceLogin, 'device-login', sinon.match({ userId: 'viewer' }));
 	});
 
+	it('tracks the new session after a password reset without reusing the reset token', () => {
+		getLoginToken.withArgs('socket').returns('stored-hash');
+		login({
+			user,
+			connection,
+			methodName: 'resetPassword',
+			type: 'password',
+			methodArguments: ['reset-token', { algorithm: 'sha-256', digest: 'a'.repeat(64) }],
+		});
+
+		sinon.assert.calledOnceWithExactly(getLoginToken, 'socket');
+		sinon.assert.calledOnceWithExactly(emit, 'sau.accounts.login', sinon.match({ loginToken: 'stored-hash' }));
+		sinon.assert.calledOnceWithExactly(deviceLogin, 'device-login', sinon.match({ userId: 'viewer' }));
+	});
+
 	it('keeps resume logins tied to their own token without announcing a new device', () => {
 		login({ user, connection, methodArguments: [{ resume: 'existing' }] });
 

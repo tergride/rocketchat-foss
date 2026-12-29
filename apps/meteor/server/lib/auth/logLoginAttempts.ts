@@ -1,4 +1,4 @@
-import type { ILoginAttempt } from './ILoginAttempt';
+import { getLoginUsername, type ILoginAttempt } from './ILoginAttempt';
 import { settings } from '../../settings';
 import { SystemLogger } from '../logger/system';
 
@@ -7,10 +7,7 @@ export const logFailedLoginAttempts = (login: ILoginAttempt): void => {
 		return;
 	}
 
-	let user = 'unknown';
-	if (login.methodArguments[0]?.user?.username && settings.get('Login_Logs_Username')) {
-		user = login.methodArguments[0]?.user?.username;
-	}
+	const user = (settings.get('Login_Logs_Username') && getLoginUsername(login)) || 'unknown';
 	const { connection } = login;
 	let { clientAddress } = connection;
 	if (!settings.get('Login_Logs_ClientIp')) {

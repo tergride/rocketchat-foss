@@ -6,7 +6,7 @@ import { Rooms, ServerEvents, Users } from '@rocket.chat/models';
 import { addMinutesToADate } from '../../../lib/utils/addMinutesToADate';
 import { settings } from '../../settings';
 import { getClientAddress } from '../getClientAddress';
-import type { ILoginAttempt } from './ILoginAttempt';
+import { getLoginUsername, type ILoginAttempt } from './ILoginAttempt';
 import { sendMessage } from '../messages/sendMessage';
 
 const logger = new Logger('LoginProtection');
@@ -100,7 +100,7 @@ export const isValidAttemptByUser = async (login: ILoginAttempt): Promise<boolea
 		return true;
 	}
 
-	const loginUsername = login.methodArguments[0].user?.username;
+	const loginUsername = getLoginUsername(login);
 	if (!loginUsername) {
 		return true;
 	}
@@ -147,7 +147,7 @@ export const isValidAttemptByUser = async (login: ILoginAttempt): Promise<boolea
 export const saveFailedLoginAttempts = async (login: ILoginAttempt): Promise<void> => {
 	const user: IServerEvent['u'] = {
 		_id: login.user?._id,
-		username: login.user?.username || login.methodArguments[0].user?.username,
+		username: login.user?.username || getLoginUsername(login),
 	};
 
 	await ServerEvents.insertOne({
@@ -161,7 +161,7 @@ export const saveFailedLoginAttempts = async (login: ILoginAttempt): Promise<voi
 export const saveSuccessfulLogin = async (login: ILoginAttempt): Promise<void> => {
 	const user: IServerEvent['u'] = {
 		_id: login.user?._id,
-		username: login.user?.username || login.methodArguments[0].user?.username,
+		username: login.user?.username || getLoginUsername(login),
 	};
 
 	await ServerEvents.insertOne({

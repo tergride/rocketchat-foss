@@ -4,13 +4,12 @@ import { getHeader } from '@rocket.chat/tools';
 import { Accounts } from 'meteor/accounts-base';
 import { Meteor } from 'meteor/meteor';
 
-import type { ILoginAttempt } from '../lib/auth/ILoginAttempt';
+import { getResumeToken, type ILoginAttempt } from '../lib/auth/ILoginAttempt';
 import { deviceManagementEvents } from '../services/device-management/events';
 import { sauEvents } from '../services/sauMonitor/events';
 
 Accounts.onLogin((info: ILoginAttempt) => {
 	const {
-		methodArguments,
 		connection: { httpHeaders },
 	} = info;
 
@@ -18,7 +17,7 @@ Accounts.onLogin((info: ILoginAttempt) => {
 		return;
 	}
 
-	const { resume } = methodArguments.find((arg) => 'resume' in arg) ?? {};
+	const resume = getResumeToken(info);
 	// Meteor has already stored the hashed token for a fresh login on this connection.
 	const loginToken = resume ? hashLoginToken(resume) : Accounts._getLoginToken(info.connection.id);
 	const instanceId = InstanceStatus.id();

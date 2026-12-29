@@ -27,7 +27,7 @@ callbacks.add(
 		}
 
 		const [loginArgs] = login.methodArguments;
-		const { totp } = loginArgs;
+		const totp = typeof loginArgs === 'string' ? undefined : loginArgs.totp;
 
 		await checkCodeForUser({
 			user: login.user,
