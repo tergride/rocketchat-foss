@@ -1,62 +1,64 @@
 import type * as http from 'node:http';
-import type { TransformCallback, TransformOptions } from 'node:stream';
 import stream from 'node:stream';
+import { buffer } from 'node:stream/consumers';
 import zlib from 'node:zlib';
 
 import type { IUpload } from '@rocket.chat/core-typings';
-import { Logger } from '@rocket.chat/logger';
 
-import { getContentDisposition } from './helper';
+import { forceDownload, getContentDisposition } from './helper';
 import { UploadFS } from '../../../../ufs';
+import type { GridFSStore } from '../../../../ufs/ufs-gridfs';
 import { FileUploadClass, FileUpload } from '../lib/FileUpload';
 import { getFileRange, setRangeHeaders } from '../lib/ranges';
+import { createVideoReader } from '../lib/videoPlayback';
 
-const logger = new Logger('FileUpload');
+const defaultChunkSize = 255 * 1024;
 
-class ExtractRange extends stream.Transform {
-	private start: number;
-
-	private stop: number;
-
-	private bytes_read: number;
-
-	constructor(options: TransformOptions & { start: number; stop: number }) {
-		super(options);
-
-		this.start = options.start;
-		this.stop = options.stop;
-		this.bytes_read = 0;
-	}
-
-	override _transform(chunk: Buffer, _enc: BufferEncoding, cb: TransformCallback) {
-		if (this.bytes_read > this.stop) {
-			// done reading
-			this.end();
-		} else if (this.bytes_read + chunk.length < this.start) {
-			// this chunk is still before the start byte
-		} else {
-			let start;
-			let stop;
-
-			if (this.start <= this.bytes_read) {
-				start = 0;
-			} else {
-				start = this.start - this.bytes_read;
-			}
-			if (this.stop - this.bytes_read + 1 < chunk.length) {
-				stop = this.stop - this.bytes_read + 1;
-			} else {
-				stop = chunk.length;
-			}
-			const newchunk = chunk.slice(start, stop);
-			this.push(newchunk);
+async function* readBlocks(
+	store: GridFSStore,
+	fileId: string,
+	file: IUpload,
+	start: number,
+	stop: number,
+	res: http.ServerResponse,
+	playback: boolean,
+) {
+	const chunkSize = await store.getReadChunkSize(fileId);
+	const read = async (from: number, to: number) => {
+		const data = await buffer(await store.getReadStream(fileId, file, { start: from, end: to }));
+		if (data.length !== to - from + 1) {
+			throw new Error('Unexpected GridFS block size');
 		}
-		this.bytes_read += chunk.length;
-		cb();
+		return data;
+	};
+	const next = file.type?.startsWith('video/') ? createVideoReader(file, read, () => res.destroyed, playback) : read;
+
+	// First read one chunk so a seek or abort costs little. Then amortize driver metadata reads.
+	const group = Math.max(1, Math.floor((2 * defaultChunkSize) / chunkSize));
+	let count = 1;
+	while (start <= stop && !res.destroyed) {
+		const end = Math.min(stop, start - (start % chunkSize) + count * chunkSize - 1);
+		const data = await next(start, end);
+		if (!data || res.destroyed) {
+			return;
+		}
+		yield data;
+		start = end + 1;
+		count = group;
+		if (start <= stop && res.writableNeedDrain && !res.destroyed) {
+			await new Promise<void>((resolve) => {
+				const resume = () => {
+					res.off('close', resume);
+					res.off('drain', resume);
+					resolve();
+				};
+				res.once('close', resume);
+				res.once('drain', resume);
+			});
+		}
 	}
 }
 
-// code from: https://github.com/jalik/jalik-ufs/blob/master/ufs-server.js#L310
 const readFromGridFS = async function (
 	storeName: string | undefined,
 	fileId: string,
@@ -64,14 +66,42 @@ const readFromGridFS = async function (
 	req: http.IncomingMessage,
 	res: http.ServerResponse,
 ) {
-	if (!storeName) {
+	if (!storeName || res.destroyed) {
 		return;
 	}
-	const store = UploadFS.getStore(storeName);
-	const rs = await store.getReadStream(fileId, file);
-	const ws = new stream.PassThrough();
 
 	res.setHeader('Accept-Ranges', 'bytes');
+	const range = getFileRange(file, req);
+	if (range) {
+		setRangeHeaders(range, file, res);
+		if (range.outOfRange) {
+			return;
+		}
+	}
+
+	if (req.method === 'HEAD') {
+		res.end();
+		return;
+	}
+
+	const store = UploadFS.getStore(storeName) as GridFSStore;
+	const start = range?.start ?? 0;
+	const stop = range?.stop ?? (file.size || 0) - 1;
+	const playback = Boolean(file.type?.startsWith('video/') && (range || req.headers['sec-fetch-dest'] === 'video') && !forceDownload(req));
+	const rs =
+		(range || file.type?.startsWith('video/')) && stop - start + 1 > defaultChunkSize
+			? stream.Readable.from(readBlocks(store, fileId, file, start, stop, res, playback), { objectMode: false, highWaterMark: 0 })
+			: await store.getReadStream(fileId, file, range ? { start, end: stop } : undefined);
+	if (res.destroyed) {
+		rs.destroy();
+		return;
+	}
+	const ws = new stream.PassThrough();
+
+	res.once('close', () => {
+		rs.destroy();
+		ws.destroy();
+	});
 
 	[rs, ws].forEach((stream) =>
 		stream.on('error', (err) => {
@@ -80,24 +110,10 @@ const readFromGridFS = async function (
 		}),
 	);
 
-	ws.on('close', () => {
-		// Close output stream at the end
-		ws.emit('end');
-	});
-
-	// Transform stream
 	store.transformRead(rs, ws, fileId, file, req);
 
-	const range = getFileRange(file, req);
 	if (range) {
-		setRangeHeaders(range, file, res);
-
-		if (range.outOfRange) {
-			return;
-		}
-
-		logger.debug('File upload extracting range');
-		ws.pipe(new ExtractRange({ start: range.start, stop: range.stop })).pipe(res);
+		ws.pipe(res);
 		return;
 	}
 

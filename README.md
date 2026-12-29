@@ -1,4 +1,4 @@
-# Rocket.Chat FOSS 9.1.0-r20
+# Rocket.Chat FOSS 9.1.0-r24
 
 **English** · [Русский](README.ru.md)
 
@@ -10,7 +10,7 @@ The [Dockerfile](Dockerfile) builds the server and web client. [Docker Compose](
 | --- | --- |
 | Install from source | [Requirements](#requirements) and [build instructions](#1-build-rocketchat-and-pull-the-mongodb-image) |
 | Deploy offline | [Prepare an archive](#prepare-an-archive-for-offline-installation) or [install from an existing archive](#install-from-an-archive) |
-| Upgrade an existing server | [Upgrade from r19](#upgrade-from-r19) |
+| Upgrade an existing server | [Upgrade from r23](#upgrade-from-r23) |
 | Check a running server | [Verify the installation](#4-verify-the-installation) and review [deployment settings](#deployment-settings) |
 | Compare releases | [Changes and compatibility](#changes-and-compatibility) |
 
@@ -28,7 +28,7 @@ Run these commands from the repository root, alongside `Dockerfile` and `compose
 
 ```sh
 docker compose config --quiet
-docker build --platform linux/amd64 --progress plain --tag local/rocketchat-foss:9.1.0-r20 .
+docker build --platform linux/amd64 --progress plain --tag local/rocketchat-foss:9.1.0-r24 .
 docker compose pull mongo
 ```
 
@@ -105,7 +105,7 @@ docker compose exec -T chat node -e "fetch('http://127.0.0.1:3000/api/info').the
 
 - Both `mongo` and `chat` should be `healthy`. The `mongo-init` service exits with code `0` after configuring `rs0`.
 - MongoDB should return `true`.
-- The last command requires no authentication. It prints the shortened Rocket.Chat version (`9.1`), the FOSS release (`9.1.0-r20`), and the workspace URL. Check `fossBuild` for the exact release and compare the URL to `ROOT_URL`.
+- The last command requires no authentication. It prints the shortened Rocket.Chat version (`9.1`), the FOSS release (`9.1.0-r24`), and the workspace URL. Check `fossBuild` for the exact release and compare the URL to `ROOT_URL`.
 - Compose checks `/readyz` and `/api/info`. An unavailable MongoDB instance, high load, or a URL or release mismatch can cause failures. Three consecutive failures mark the container as `unhealthy`. Use `/readyz` for readiness checks on the reverse proxy.
 
 If startup fails, inspect the logs with `docker compose logs --tail 80 chat mongo-init mongo`.
@@ -116,15 +116,15 @@ On the build host, tag the MongoDB image locally and save both images in one arc
 
 ```sh
 docker image tag mongo@sha256:409c6c0c62512e19f2b24460e17d5114ed147d555ef4b782d72c902cb816c81c local/rocketchat-mongo:8.0.40
-docker image save --output rocketchat-9.1.0-r20.tar local/rocketchat-foss:9.1.0-r20 local/rocketchat-mongo:8.0.40
+docker image save --output rocketchat-9.1.0-r24.tar local/rocketchat-foss:9.1.0-r24 local/rocketchat-mongo:8.0.40
 ```
 
 ## Install from an archive
 
-Place `rocketchat-9.1.0-r20.tar` and `compose.yaml` in the same directory on the server. Compare the SHA-256 checksums of both files with the release checksums or the values from the build host. Use `sha256sum` on Linux or `Get-FileHash` in PowerShell. Load the images on the server.
+Place `rocketchat-9.1.0-r24.tar` and `compose.yaml` in the same directory on the server. Compare the SHA-256 checksums of both files with the release checksums or the values from the build host. Use `sha256sum` on Linux or `Get-FileHash` in PowerShell. Load the images on the server.
 
 ```sh
-docker image load --input rocketchat-9.1.0-r20.tar
+docker image load --input rocketchat-9.1.0-r24.tar
 ```
 
 For a new installation, specify the local MongoDB image in `.env` next to `compose.yaml`.
@@ -135,11 +135,11 @@ MONGO_IMAGE=local/rocketchat-mongo:8.0.40
 
 Continue with [workspace URL configuration](#2-configure-the-workspace-url).
 
-## Upgrade from r19
+## Upgrade from r23
 
-1. Back up MongoDB, uploaded files, the active `compose.yaml`, and `.env`. Keep the r19 image for rollback.
-2. Build the r20 image or [load it from an archive](#install-from-an-archive) in a separate directory.
-3. In the active `compose.yaml`, change only `services.chat.image` to `local/rocketchat-foss:9.1.0-r20`. Keep the project name, volumes, and MongoDB connection settings.
+1. Back up MongoDB, uploaded files, the active `compose.yaml`, and `.env`. Keep the r23 image for rollback.
+2. Build the r24 image or [load it from an archive](#install-from-an-archive) in a separate directory.
+3. In the active `compose.yaml`, change only `services.chat.image` to `local/rocketchat-foss:9.1.0-r24`. Keep the project name, volumes, and MongoDB connection settings.
 
 If MongoDB is already running and `healthy`, run the following commands in the active project directory. They update only the chat service. You can leave the initial administrator credentials unset.
 
@@ -176,13 +176,25 @@ Supply a nonempty `filename` for each binary part of a `multipart/form-data` req
 
 ## Changes and compatibility
 
+In r24, the player stops video requests when it leaves the message list. The server skips file reads for HEAD and aligns long reads to the stored GridFS chunk size. It uses available video duration and server load to pace playback. Concurrent viewers may share identical reads of an authorized file version for up to 250 ms. Requests for the same preview share one decode, cancelled when the last viewer leaves. Preview files use a new cache key and are regenerated on demand. Removing an upload by ID also removes its new local previews on a best-effort basis. GridFS and attachment formats are unchanged. No migration is required.
+
+In r23, the server reads large videos and long HTTP ranges from GridFS in blocks of up to 255 KiB. It waits for the response buffer to drain before reading more and finishes only the pending read if the viewer disconnects. Each server process spaces large video playback reads 16 ms apart, allowing up to 15.6 MiB/s across those streams. Explicit file downloads bypass this queue. During buffering, the web player keeps its position and avoids restarting the download unless the URL is known to have expired. The GridFS and attachment formats are unchanged. No migration is required.
+
+In r22, the web client requests a preview after a video stays in view for 350 ms. This skips brief appearances while the message list measures its rows. The player uses `preload="none"` until playback. On the first `GET /video-preview/<id>/<name>` request, the server checks attachment access and creates a WebP image up to 400 × 300 pixels. It selects a frame about 20% into the video or near the beginning if the duration is unknown. Every subsequent request repeats the access check.
+
+Previews support regular video uploads stored in GridFS and FileSystem. Encrypted and external attachments are skipped. The player remains available if a format is unsupported or generation exceeds its limits. Playback depends on browser codec support. The image includes [FFmpeg and ffprobe 7.1.6](https://ffmpeg.org/releases/ffmpeg-7.1.6.tar.xz) with H.264, HEVC, VP8, VP9, and AV1 support. See the [Dockerfile](Dockerfile) for build flags.
+
+Each server process handles one video at a time and combines concurrent requests for the same file. Each job has a 10-second limit and reads up to 64 blocks of 255 KiB. The cache in `/app/uploads/.video-previews` holds up to 4,096 images of up to 128 KiB each. Protect it like the original uploads. After message deletion the cached image can remain on disk until eviction. To clear all previews, stop the chat service and remove just this directory. The server regenerates previews on demand. The database schema, message format, and original files are unchanged.
+
+In r21, Rocket.Chat reads only the GridFS chunks needed for a requested byte range when a client seeks through a video or audio file. It closes the cursor if the client disconnects. Existing attachments require no migration.
+
 In r20, resizing the window in WebKit no longer causes the message area to grow beyond the viewport. The root element can shrink vertically, keeping the message box in view.
 
 In r19, `/mute` stops after notifying the user about an unknown username. The web client batches repeated message row resizes until the next frame using a [local patch](.yarn/patches/virtua-npm-0.49.3-chat-row-resize.patch) for `virtua` 0.49.3. When upgrading the library, run the scrolling tests in Chrome, Firefox, and WebKit to determine whether the patch is still necessary.
 
 In r18, KaTeX was upgraded to 0.19.1. Protected file links use `jose`, metrics use `@prometheus-io/client`, and traces use `@opentelemetry/sdk-trace`. The build removes direct dependencies on `nats` and `@slack/rtm-api`. It retains Meteor 3.5.2, MongoDB 8.0.40, MongoDB driver 6.16.0, and BSON 6.10.4. The build and runtime use Node.js 24.24.0 LTS and Debian 13 (Trixie).
 
-To compare the full sizes of two local images on the same Docker Engine, run `docker image inspect --format '{{.RepoTags}} {{.Size}}' local/rocketchat-foss:9.1.0-r19 local/rocketchat-foss:9.1.0-r20`. Each image's reported size includes shared layers.
+To compare the full sizes of two local images on the same Docker Engine, run `docker image inspect --format '{{.RepoTags}} {{.Size}}' local/rocketchat-foss:9.1.0-r23 local/rocketchat-foss:9.1.0-r24`. Each image's reported size includes shared layers.
 
 ### Compatibility with r17
 

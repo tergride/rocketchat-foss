@@ -11,11 +11,12 @@ function toURL(urlString: string): URL {
 	}
 }
 
-const getRedirectURLInfo = async (url: string): Promise<{ redirectUrl: string | false; expires: number | null }> => {
+const getRedirectURLInfo = async (url: string, signal: AbortSignal): Promise<{ redirectUrl: string | false; expires: number | null }> => {
 	const _url = toURL(url);
 	_url.searchParams.set('replyWithRedirectUrl', 'true');
 	const response = await fetch(_url, {
 		credentials: 'same-origin',
+		signal,
 	});
 
 	if (!response.ok) {
@@ -49,10 +50,16 @@ const renderBufferingUIFallback = (vidEl: HTMLVideoElement) => {
 
 export const useReloadOnError = (url: string, type: 'video' | 'audio') => {
 	const [expiresAt, setExpiresAt] = useState<number | null>(null);
+	const lifetime = useRef<AbortController | null>(null);
 	const isRecovering = useRef(false);
 	const firstRecoveryAttempted = useRef(false);
 
 	const handleMediaURLRecovery = useStableCallback(async (event: Event) => {
+		// Buffering during a seek does not invalidate a video URL. Reloading it restarts the download.
+		if (type === 'video' && event.type === 'stalled' && !expiresAt) {
+			return;
+		}
+
 		if (isRecovering.current) {
 			console.debug(`Media URL recovery already in progress, skipping ${event.type} event`);
 			return;
@@ -60,7 +67,8 @@ export const useReloadOnError = (url: string, type: 'video' | 'audio') => {
 		isRecovering.current = true;
 
 		const node = event.target as HTMLMediaElement | null;
-		if (!node) {
+		const signal = lifetime.current?.signal;
+		if (!node || !signal || signal.aborted) {
 			isRecovering.current = false;
 			return;
 		}
@@ -97,8 +105,17 @@ export const useReloadOnError = (url: string, type: 'video' | 'audio') => {
 		const { currentTime } = node;
 
 		try {
-			const { redirectUrl: newUrl, expires: newExpiresAt } = await getRedirectURLInfo(url);
+			const { redirectUrl: newUrl, expires: newExpiresAt } = await getRedirectURLInfo(url, signal);
+			if (signal.aborted) {
+				cleanup?.();
+				return;
+			}
 			setExpiresAt(newExpiresAt);
+			// An explicit load with preload=none can wait forever for canplay after a playback error.
+			const resumeVideo = type === 'video' && wasPlaying && node.preload === 'none';
+			if (resumeVideo) {
+				node.preload = 'auto';
+			}
 			node.src = newUrl || url;
 
 			const onCanPlay = async () => {
@@ -108,6 +125,9 @@ export const useReloadOnError = (url: string, type: 'video' | 'audio') => {
 				if (wasPlaying) {
 					try {
 						await node.play();
+						if (resumeVideo) {
+							node.preload = 'none';
+						}
 					} catch (playError) {
 						console.warn('Failed to resume playback after URL recovery:', playError);
 					} finally {
@@ -122,10 +142,14 @@ export const useReloadOnError = (url: string, type: 'video' | 'audio') => {
 				cleanup?.();
 			};
 
-			node.addEventListener('canplay', onCanPlay, { once: true });
-			node.addEventListener('loadedmetadata', onMetaDataLoaded, { once: true });
+			node.addEventListener('canplay', onCanPlay, { once: true, signal });
+			node.addEventListener('loadedmetadata', onMetaDataLoaded, { once: true, signal });
 			node.load();
 		} catch (err) {
+			if (signal.aborted) {
+				cleanup?.();
+				return;
+			}
 			console.error('Error during URL recovery:', err);
 			isRecovering.current = false;
 			cleanup?.();
@@ -133,11 +157,16 @@ export const useReloadOnError = (url: string, type: 'video' | 'audio') => {
 	});
 
 	const mediaRefCallback = useCallback(
-		(node: HTMLAudioElement) => {
+		(node: HTMLMediaElement) => {
+			const controller = new AbortController();
+			lifetime.current = controller;
 			events.forEach((event) => {
 				node.addEventListener(event, handleMediaURLRecovery);
 			});
 			return () => {
+				controller.abort();
+				isRecovering.current = false;
+				firstRecoveryAttempted.current = false;
 				events.forEach((event) => {
 					node.removeEventListener(event, handleMediaURLRecovery);
 				});

@@ -127,11 +127,39 @@ node --test /home/node/src/scripts/release-bundle.test.mjs
 node /home/node/src/scripts/release-bundle.mjs
 BUNDLE
 
+# Only the demuxers, video decoders and WebP output used by on-demand posters.
+FROM nodebase AS video
+USER node
+WORKDIR /home/node
+RUN <<'FFMPEG'
+set -eu
+curl -fsSL --retry 4 --retry-all-errors https://ffmpeg.org/releases/ffmpeg-7.1.6.tar.xz -o ffmpeg.tar.xz
+echo 'd1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f  ffmpeg.tar.xz' | sha256sum -c -
+tar -xf ffmpeg.tar.xz
+cd ffmpeg-7.1.6
+./configure --prefix=/opt/ffmpeg --disable-everything --disable-autodetect --disable-asm \
+    --disable-debug --disable-doc --disable-ffplay --disable-avdevice --disable-postproc \
+    --disable-static --enable-shared --enable-rpath --enable-zlib --enable-libdav1d --enable-libwebp \
+    --enable-protocol=http,tcp,pipe --enable-demuxer=mov,matroska,avi,asf,mpegts,mpegps,flv,ogg,image2pipe \
+    --enable-parser=h264,hevc,vp8,vp9,av1,mpeg4video,mpegvideo,vc1 \
+    --enable-decoder=h264,hevc,vp8,vp9,libdav1d,mpeg4,mpeg1video,mpeg2video,mjpeg,h263,msmpeg4v3,wmv2,wmv3,vc1,theora,flv,prores \
+    --enable-filter=scale,format,trim,hflip,vflip,transpose,rotate --enable-encoder=libwebp --enable-muxer=image2pipe
+make -j6
+make DESTDIR=/home/node/dist install
+mkdir -p /home/node/release/lib
+cp -a ../dist/opt/ffmpeg/lib/lib*.so* ../release/lib/
+cp -a ../dist/opt/ffmpeg/bin COPYING.LGPLv2.1 ../release/
+LD_LIBRARY_PATH=../release/lib ../release/bin/ffmpeg -version
+LD_LIBRARY_PATH=../release/lib ../release/bin/ffprobe -version
+du -sb ../release
+FFMPEG
+
 FROM nodebase AS server
-ARG FOSS_RELEASE=9.1.0-r20
+ARG FOSS_RELEASE=9.1.0-r24
 LABEL org.opencontainers.image.title="Rocket.Chat FOSS" \
       org.opencontainers.image.version="${FOSS_RELEASE}" \
       org.opencontainers.image.base.revision="e206626ed35f1f72b23fc00418ae5054187b3340"
+COPY --from=video /home/node/release/ /opt/ffmpeg/
 COPY --from=deno /deno /usr/local/bin/deno
 ENV DEPLOY_METHOD=docker NODE_ENV=production HOME=/tmp PORT=3000 FOSS_RELEASE="${FOSS_RELEASE}" \
     RC_DISABLE_STATISTICS_REPORTING=true Accounts_AvatarStorePath=/app/uploads
@@ -144,6 +172,8 @@ set -eu
 size=$(du -sb /app/bundle | cut -f1)
 echo "Release bundle: $size bytes"
 test "$size" -lt 800000000
+/opt/ffmpeg/bin/ffprobe -version
+/opt/ffmpeg/bin/ffmpeg -version
 test -s main.js
 test -s LICENSE
 test -s programs/server/assets/app/vite-manifest.json
@@ -151,6 +181,25 @@ test "$(node -p process.versions.node)" = 24.24.0
 cd programs/server/npm/node_modules
 node -e 'for (const name of ["ws", "isolated-vm", "sodium-native", "sharp", "promise.allsettled"]) require("./" + name)'
 node -e 'const uws = require("./meteor/ddp-server/node_modules/uWebSockets.js"); require("node:assert/strict").equal(typeof uws.App, "function")'
+node <<'POSTER'
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const sharp = require('./sharp');
+(async () => {
+  // A working decoder can still produce corrupted colors during scaling.
+  const input = await sharp({ create: { width: 160, height: 90, channels: 3, background: '#00ff00' } }).jpeg().toBuffer();
+  const frame = execFileSync('/opt/ffmpeg/bin/ffmpeg', [
+    '-v', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-frame_size', String(input.length), '-i', 'pipe:0', '-map', '0:v:0', '-frames:v', '1',
+    '-vf', 'scale=400:300:force_original_aspect_ratio=decrease:force_divisible_by=2', '-c:v', 'libwebp', '-f', 'image2pipe', 'pipe:1',
+  ], { input });
+  const { data, info } = await sharp(frame).raw().toBuffer({ resolveWithObject: true });
+  assert.equal(info.width, 400);
+  assert.equal(info.channels, 3);
+  for (let i = 0; i < data.length; i += 3) {
+    assert(data[i] < 40 && data[i + 1] > 215 && data[i + 2] < 40, 'Unexpected video preview color');
+  }
+})();
+POSTER
 CHECK
 EXPOSE 3000
 CMD ["node", "main.js"]

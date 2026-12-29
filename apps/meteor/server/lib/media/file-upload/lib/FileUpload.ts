@@ -23,6 +23,7 @@ import sharp from 'sharp';
 import type { WritableStreamBuffer } from 'stream-buffers';
 import streamBuffers from 'stream-buffers';
 
+import { getVideoPreview } from './videoPreview';
 import { mime } from '../../../../../lib/mimeTypes';
 import { isRenderableImageType } from '../../../../../lib/renderableImageTypes';
 import { MultipartUploadHandler } from '../../../../api/lib/MultipartUploadHandler';
@@ -856,7 +857,11 @@ export class FileUploadClass {
 
 		const store = FileUpload.getStoreByName(file.store);
 
-		return store.delete(file._id);
+		const result = await store.delete(file._id);
+		if (file.type?.startsWith('video/') && (file.store === 'GridFS:Uploads' || file.store === 'FileSystem:Uploads')) {
+			await getVideoPreview.remove(file._id).catch(() => SystemLogger.warn('Video preview cleanup failed'));
+		}
+		return result;
 	}
 
 	async deleteByName(fileName: string, options?: { session?: ClientSession }) {

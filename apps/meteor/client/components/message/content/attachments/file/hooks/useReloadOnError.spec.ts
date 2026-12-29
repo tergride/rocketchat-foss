@@ -75,6 +75,41 @@ describe('useReloadOnError', () => {
 		expect((media as any).play).toHaveBeenCalled();
 	});
 
+	it('keeps buffering video on stalled and still recovers from an error', async () => {
+		const { result } = renderHook(() => useReloadOnError('/file-upload/id/video.mp4', 'video'));
+		const video = document.createElement('video');
+		const load = jest.spyOn(video, 'load').mockImplementation(() => undefined);
+		const cleanup = result.current.mediaRef(video);
+
+		await act(async () => {
+			video.dispatchEvent(new Event('stalled'));
+		});
+		expect(global.fetch).not.toHaveBeenCalled();
+		expect(load).not.toHaveBeenCalled();
+
+		await act(async () => {
+			video.dispatchEvent(new Event('error'));
+		});
+		expect(global.fetch).toHaveBeenCalledTimes(1);
+		expect(load).toHaveBeenCalledTimes(1);
+		video.dispatchEvent(new Event('loadedmetadata'));
+		cleanup();
+	});
+
+	it('does not reload an unmounted video when URL recovery completes', async () => {
+		const { result } = renderHook(() => useReloadOnError('/file-upload/id/video.mp4', 'video'));
+		const video = document.createElement('video');
+		const load = jest.spyOn(video, 'load').mockImplementation(() => undefined);
+		const cleanup = result.current.mediaRef(video);
+		await act(async () => {
+			video.dispatchEvent(new Event('error'));
+			cleanup();
+		});
+		expect(global.fetch).toHaveBeenCalledTimes(1);
+		expect(load).not.toHaveBeenCalled();
+		expect(video).not.toHaveAttribute('src');
+	});
+
 	it('refreshes media src on stalled and preserves playback position', async () => {
 		const original = '/sampleurl?token=abc';
 		const { result } = renderHook(() => useReloadOnError(original, 'audio'));

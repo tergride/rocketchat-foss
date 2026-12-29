@@ -15,6 +15,14 @@ export class GridFSStore extends UploadFS.Store {
 
 	protected collectionName: string;
 
+	async getReadChunkSize(fileId: string): Promise<number> {
+		const meta = await db
+			.collection<{ _id: string; chunkSize: number }>(`${this.collectionName}.files`)
+			.findOne({ _id: fileId }, { projection: { chunkSize: 1 } });
+		const size = meta?.chunkSize;
+		return size && Number.isSafeInteger(size) && size > 0 && size <= 1024 * 1024 ? size : this.chunkSize;
+	}
+
 	constructor(options: GridFSStoreOptions) {
 		// Default options
 		options = Object.assign(
@@ -52,18 +60,18 @@ export class GridFSStore extends UploadFS.Store {
 			}
 		};
 
-		this.getReadStream = async function (fileId: string, _file: IUpload, options?: { end?: number }) {
-			options = Object.assign({}, options);
-			// https://mongodb.github.io/node-mongodb-native/4.4/interfaces/GridFSBucketReadStreamOptionsWithRevision.html#end
-			// according to the mongodb doc, the end is 0-based offset in bytes to stop streaming before -<< BEFORE
-			// https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Range
-			// <range-end> an integer in the given unit indicating the end position (zero-indexed & inclusive) of the requested range. -<< inclusive
-			// so before there always one byte miss, then browser will send a start=end request, with case fail to get the DB's last byte
-			// this will leads to audio's duration Infinite and keep waiting...
-			if (options?.end) {
-				options.end += 1;
-			}
-			return mongoStore.openDownloadStream(fileId as unknown as ObjectId, options);
+		this.getReadStream = async function (fileId: string, file: IUpload, options?: { start?: number; end?: number }) {
+			// HTTP includes the last byte, while GridFS stops before the end offset.
+			const bounds = options?.end === undefined ? options : { ...options, end: options.end + 1 };
+			const download = mongoStore.openDownloadStream(fileId as unknown as ObjectId, bounds);
+
+			// Destroying a partially consumed stream alone leaves the MongoDB cursor open.
+			download.once('close', () => {
+				if (!download.readableEnded) {
+					void download.abort().catch((err) => this.onReadError(err, fileId, file));
+				}
+			});
+			return download;
 		};
 
 		this.getWriteStream = async function (fileId: string, file: IUpload, _options?: any) {
