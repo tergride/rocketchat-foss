@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md)
 
-This build of [Rocket.Chat 9.1.0](https://github.com/RocketChat/Rocket.Chat/tree/e206626ed35f1f72b23fc00418ae5054187b3340) includes changes to the web interface, Russian translations, and the user presence service. It runs without Enterprise modules.
+This build of [Rocket.Chat 9.1.0](https://github.com/RocketChat/Rocket.Chat/tree/e206626ed35f1f72b23fc00418ae5054187b3340) includes changes to the web interface, Russian translations, and the user presence service. It runs without Enterprise modules. Manual Rocket.Chat Cloud registration through `cloud.manualRegister` is disabled. Local installation does not require Cloud registration.
 
 The [Dockerfile](Dockerfile) builds the server and web client. [Docker Compose](compose.yaml) runs one Rocket.Chat instance and MongoDB 8.0.40 with a single-node replica set named `rs0`.
 
@@ -176,7 +176,7 @@ Supply a nonempty `filename` for each binary part of a `multipart/form-data` req
 
 ## Changes and compatibility
 
-In r25, changing the default REST API request count or time interval takes effect immediately. Each route that uses the default starts a new counting window. Routes with their own limits keep their counters. Check `X-RateLimit-Limit` and `X-RateLimit-Remaining` on a request subject to the limit. The defaults remain 10 requests per 60 seconds per IP address and endpoint.
+On first startup with an empty database, REST routes use the default limits until the database settings are available. In r25, changing the default REST API request count or time interval takes effect immediately. Each route that uses the default starts a new counting window. Routes with their own limits keep their counters. Check `X-RateLimit-Limit` and `X-RateLimit-Remaining` on a request subject to the limit. The defaults remain 10 requests per 60 seconds per IP address and endpoint.
 
 In r24, the player stops video requests when it leaves the message list. The server skips file reads for HEAD and aligns long reads to the stored GridFS chunk size. It uses available video duration and server load to pace playback. Concurrent viewers may share identical reads of an authorized file version for up to 250 ms. Requests for the same preview share one decode, cancelled when the last viewer leaves. Preview files use a new cache key and are regenerated on demand. Removing an upload by ID also removes its new local previews on a best-effort basis. GridFS and attachment formats are unchanged. No migration is required.
 

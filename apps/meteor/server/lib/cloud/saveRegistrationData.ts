@@ -1,6 +1,5 @@
 import { Settings } from '@rocket.chat/models';
 
-import { applyLicense } from '../../community';
 import { settings } from '../../settings';
 import { syncCloudData } from './syncWorkspace/syncCloudData';
 import { updateAuditedBySystem } from '../../settings/lib/auditedSettingUpdates';
@@ -15,8 +14,6 @@ type SaveRegistrationDataDTO = {
 	publicKey: string;
 	registration_client_uri: string;
 };
-
-type ManualSaveRegistrationDataDTO = SaveRegistrationDataDTO & { licenseData: { license: string } };
 
 export async function saveRegistrationData({
 	workspaceId,
@@ -99,26 +96,4 @@ async function saveRegistrationDataBase({
 
 		await new Promise((resolve) => setTimeout(resolve, 1000));
 	}
-}
-
-export async function saveRegistrationDataManual({
-	workspaceId,
-	client_name,
-	client_id,
-	client_secret,
-	client_secret_expires_at,
-	publicKey,
-	registration_client_uri,
-	licenseData,
-}: ManualSaveRegistrationDataDTO) {
-	await saveRegistrationDataBase({
-		workspaceId,
-		client_name,
-		client_id,
-		client_secret,
-		client_secret_expires_at,
-		publicKey,
-		registration_client_uri,
-	});
-	applyLicense(licenseData.license, true);
 }

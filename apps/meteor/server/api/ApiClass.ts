@@ -53,6 +53,7 @@ import { permissionsMiddleware } from './v1/middlewares/permissions';
 import { createMeteorInvocation } from '../lib/utils/createMeteorInvocation';
 import { getDefaultUserFields } from '../lib/utils/functions/getDefaultUserFields';
 import { settings } from '../settings';
+import { restRateLimitDefaults } from '../settings/rateDefaults';
 
 const logger = new Logger('API');
 
@@ -145,9 +146,10 @@ interface IAPIDefaultFieldsToExclude {
 	presenceDisabledByAdmin: number;
 }
 
+// On first boot routes can register before the settings group exists in MongoDB.
 export const defaultRateLimiterOptions: RateLimiterOptions = {
-	numRequestsAllowed: settings.get<number>('API_Enable_Rate_Limiter_Limit_Calls_Default'),
-	intervalTimeInMS: settings.get<number>('API_Enable_Rate_Limiter_Limit_Time_Default'),
+	numRequestsAllowed: settings.get<number>('API_Enable_Rate_Limiter_Limit_Calls_Default') ?? restRateLimitDefaults.numRequestsAllowed,
+	intervalTimeInMS: settings.get<number>('API_Enable_Rate_Limiter_Limit_Time_Default') ?? restRateLimitDefaults.intervalTimeInMS,
 };
 const rateLimiterDictionary: Record<
 	string,

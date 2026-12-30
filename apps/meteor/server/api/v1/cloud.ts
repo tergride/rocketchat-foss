@@ -19,7 +19,7 @@ import { CloudWorkspaceAccessTokenEmptyError, CloudWorkspaceAccessTokenError } f
 import { registerPreIntentWorkspaceWizard } from '../../lib/cloud/registerPreIntentWorkspaceWizard';
 import { removeLicense } from '../../lib/cloud/removeLicense';
 import { retrieveRegistrationStatus } from '../../lib/cloud/retrieveRegistrationStatus';
-import { saveRegistrationData, saveRegistrationDataManual } from '../../lib/cloud/saveRegistrationData';
+import { saveRegistrationData } from '../../lib/cloud/saveRegistrationData';
 import { startRegisterWorkspaceSetupWizard } from '../../lib/cloud/startRegisterWorkspaceSetupWizard';
 import { syncWorkspace } from '../../lib/cloud/syncWorkspace';
 import { SystemLogger } from '../../lib/logger/system';
@@ -118,17 +118,8 @@ API.v1.post(
 		},
 	},
 	async function action() {
-		const registrationInfo = await retrieveRegistrationStatus();
-
-		if (registrationInfo.workspaceRegistered) {
-			return API.v1.failure('Workspace is already registered');
-		}
-
-		const settingsData = JSON.parse(Buffer.from(this.bodyParams.cloudBlob, 'base64').toString());
-
-		await saveRegistrationDataManual(settingsData);
-
-		return API.v1.success();
+		// An offline registration requires a license that this build cannot apply.
+		return API.v1.failure('Offline registration is unavailable in this FOSS build');
 	},
 );
 

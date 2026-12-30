@@ -1,9 +1,6 @@
 const calls = 'API_Enable_Rate_Limiter_Limit_Calls_Default';
 const interval = 'API_Enable_Rate_Limiter_Limit_Time_Default';
-const mockSettings = new Map([
-	[calls, 10],
-	[interval, 60000],
-]);
+const mockSettings = new Map<string, number>();
 const mockWatchers = new Map<string, (value: number) => void>();
 const mockAddRule = jest.fn();
 
@@ -28,7 +25,12 @@ jest.mock('../settings', () => ({
 
 const { API } = jest.requireActual<typeof import('./api')>('./api');
 
-it('updates existing REST rules by HTTP method without resetting custom limits', () => {
+it('registers default and custom rules on first boot and updates only the defaults', () => {
+	const logout = API.v1.getFullRouteName('logout', 'get');
+	expect(mockAddRule).toHaveBeenCalledWith(expect.objectContaining({ route: logout }), 10, 60000);
+	mockSettings.set(calls, 10);
+	mockSettings.set(interval, 60000);
+
 	const custom = API.v1.getFullRouteName('custom', 'post');
 	API.v1.registerRateLimiterForRoute({
 		route: 'custom',
