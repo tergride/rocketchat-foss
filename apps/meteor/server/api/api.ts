@@ -3,8 +3,7 @@ import { mountRouter } from '@rocket.chat/http-router';
 import type { Router } from '@rocket.chat/http-router';
 import { Logger } from '@rocket.chat/logger';
 
-import { APIClass } from './ApiClass';
-import type { RateLimiterOptions } from './definition';
+import { APIClass, updateDefaultRateLimiterOption } from './ApiClass';
 import { type APIActionHandler, RocketChatAPIRouter } from './router';
 import { httpApp } from '../lib/http/httpServer';
 import { metrics } from '../lib/metrics';
@@ -24,10 +23,7 @@ export type Prettify<T> = {
 
 export type { RateLimiterOptions } from './definition';
 
-export const defaultRateLimiterOptions: RateLimiterOptions = {
-	numRequestsAllowed: settings.get<number>('API_Enable_Rate_Limiter_Limit_Calls_Default'),
-	intervalTimeInMS: settings.get<number>('API_Enable_Rate_Limiter_Limit_Time_Default'),
-};
+export { defaultRateLimiterOptions } from './ApiClass';
 
 const createApi = function _createApi(options: { version?: string; useDefaultAuth?: true } = {}): APIClass {
 	return new APIClass({
@@ -93,19 +89,12 @@ settings.watch<string>('Accounts_CustomFields', (value) => {
 	}
 });
 
-const reloadRoutesToRefreshRateLimiter = () => {
-	API.v1.reloadRoutesToRefreshRateLimiter();
-	API.experimental.reloadRoutesToRefreshRateLimiter();
-};
-
-settings.watch<number>('API_Enable_Rate_Limiter_Limit_Time_Default', (value) => {
-	defaultRateLimiterOptions.intervalTimeInMS = value;
-	reloadRoutesToRefreshRateLimiter();
+settings.watch<number>('API_Enable_Rate_Limiter_Limit_Time_Default', (intervalTimeInMS) => {
+	updateDefaultRateLimiterOption('intervalTimeInMS', intervalTimeInMS);
 });
 
-settings.watch<number>('API_Enable_Rate_Limiter_Limit_Calls_Default', (value) => {
-	defaultRateLimiterOptions.numRequestsAllowed = value;
-	reloadRoutesToRefreshRateLimiter();
+settings.watch<number>('API_Enable_Rate_Limiter_Limit_Calls_Default', (numRequestsAllowed) => {
+	updateDefaultRateLimiterOption('numRequestsAllowed', numRequestsAllowed);
 });
 
 export const startRestAPI = () => {

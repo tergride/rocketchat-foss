@@ -155,7 +155,7 @@ du -sb ../release
 FFMPEG
 
 FROM nodebase AS server
-ARG FOSS_RELEASE=9.1.0-r24
+ARG FOSS_RELEASE=9.1.0-r25
 LABEL org.opencontainers.image.title="Rocket.Chat FOSS" \
       org.opencontainers.image.version="${FOSS_RELEASE}" \
       org.opencontainers.image.base.revision="e206626ed35f1f72b23fc00418ae5054187b3340"

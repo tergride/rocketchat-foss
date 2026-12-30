@@ -7,7 +7,6 @@ import { Sessions, Users } from '@rocket.chat/models';
 import { Random } from '@rocket.chat/random';
 import { validateForbiddenErrorResponse } from '@rocket.chat/rest-typings';
 import type { JoinPathPattern, Method } from '@rocket.chat/rest-typings';
-import { wrapExceptions } from '@rocket.chat/tools';
 import type { ValidateFunction } from 'ajv';
 import { Accounts } from 'meteor/accounts-base';
 import { DDP } from 'meteor/ddp';
@@ -158,6 +157,34 @@ const rateLimiterDictionary: Record<
 	}
 > = {};
 
+function setRateLimiterRule(route: string, options: RateLimiterOptions): void {
+	const { numRequestsAllowed, intervalTimeInMS } = options;
+	if (!numRequestsAllowed) {
+		throw new ClientSafeError(`You must set "numRequestsAllowed" property in rateLimiter for REST API endpoint: ${route}`);
+	}
+	if (!intervalTimeInMS) {
+		throw new ClientSafeError(`You must set "intervalTimeInMS" property in rateLimiter for REST API endpoint: ${route}`);
+	}
+
+	const rateLimiter = new RateLimiter();
+	rateLimiter.addRule({ IPAddr: (input: string) => input, route }, numRequestsAllowed, intervalTimeInMS);
+	rateLimiterDictionary[route] = { rateLimiter, options };
+}
+
+export function updateDefaultRateLimiterOption(key: 'numRequestsAllowed' | 'intervalTimeInMS', value: number): void {
+	if (!value || defaultRateLimiterOptions[key] === value) {
+		return;
+	}
+
+	defaultRateLimiterOptions[key] = value;
+	// The dictionary is keyed by the full route and HTTP method, including dynamically registered webhooks.
+	for (const [route, { options }] of Object.entries(rateLimiterDictionary)) {
+		if (options === defaultRateLimiterOptions) {
+			setRateLimiterRule(route, options);
+		}
+	}
+}
+
 export const generateConnection = (
 	ipAddress: string,
 	httpHeaders: Record<string, any>,
@@ -178,8 +205,6 @@ export class APIClass<TBasePath extends string = '', TOperations extends Record<
 	protected apiPath?: string;
 
 	readonly version?: string;
-
-	private _routes: { path: string; options: Options; endpoints: Record<string, string> }[] = [];
 
 	public authMethods: ((routeContext: APIActionContext) => Promise<IUser | undefined>)[];
 
@@ -443,13 +468,14 @@ export class APIClass<TBasePath extends string = '', TOperations extends Record<
 			return;
 		}
 
-		rateLimiterDictionary[objectForRateLimitMatch.route].rateLimiter.increment(objectForRateLimitMatch);
-		const attemptResult = await rateLimiterDictionary[objectForRateLimitMatch.route].rateLimiter.check(objectForRateLimitMatch);
+		const {
+			rateLimiter,
+			options: { numRequestsAllowed },
+		} = this.getRateLimiter(objectForRateLimitMatch.route);
+		rateLimiter.increment(objectForRateLimitMatch);
+		const attemptResult = await rateLimiter.check(objectForRateLimitMatch);
 		const timeToResetAttempsInSeconds = Math.ceil(attemptResult.timeToReset / 1000);
-		response.headers.set(
-			'X-RateLimit-Limit',
-			String(rateLimiterDictionary[objectForRateLimitMatch.route].options.numRequestsAllowed ?? ''),
-		);
+		response.headers.set('X-RateLimit-Limit', String(numRequestsAllowed ?? ''));
 		response.headers.set('X-RateLimit-Remaining', String(attemptResult.numInvocationsLeft));
 		response.headers.set('X-RateLimit-Reset', String(new Date().getTime() + attemptResult.timeToReset));
 
@@ -499,22 +525,6 @@ export class APIClass<TBasePath extends string = '', TOperations extends Record<
 		return this.enforceRateLimit({ IPAddr: requestIp, route: this.getFullRouteName(route, method) }, request, response, userId);
 	}
 
-	public reloadRoutesToRefreshRateLimiter(): void {
-		this._routes.forEach((route) => {
-			if (this.shouldAddRateLimitToRoute(route.options)) {
-				wrapExceptions(() =>
-					this.addRateLimiterRuleForRoutes({
-						routes: [route.path],
-						rateLimiterOptions: route.options.rateLimiterOptions || defaultRateLimiterOptions,
-						endpoints: Object.keys(route.endpoints).filter((endpoint) => endpoint !== 'options'),
-					}),
-				).catch((error) => {
-					console.error(error.message);
-				});
-			}
-		});
-	}
-
 	protected addRateLimiterRuleForRoutes({
 		routes,
 		rateLimiterOptions,
@@ -527,30 +537,11 @@ export class APIClass<TBasePath extends string = '', TOperations extends Record<
 		if (typeof rateLimiterOptions !== 'object') {
 			throw new ClientSafeError('"rateLimiterOptions" must be an object');
 		}
-		if (!rateLimiterOptions.numRequestsAllowed) {
-			throw new ClientSafeError(`You must set "numRequestsAllowed" property in rateLimiter for REST API endpoint: ${routes.join(',')}`);
+		for (const path of routes) {
+			for (const route of this.namedRoutes(path, endpoints)) {
+				setRateLimiterRule(route, rateLimiterOptions);
+			}
 		}
-		if (!rateLimiterOptions.intervalTimeInMS) {
-			throw new ClientSafeError(`You must set "intervalTimeInMS" property in rateLimiter for REST API endpoint: ${routes.join(',')}`);
-		}
-		const addRateLimitRuleToEveryRoute = (routes: string[]) => {
-			routes.forEach((route) => {
-				rateLimiterDictionary[route] = {
-					rateLimiter: new RateLimiter(),
-					options: rateLimiterOptions,
-				};
-				const rateLimitRule = {
-					IPAddr: (input: string) => input,
-					route,
-				};
-				rateLimiterDictionary[route].rateLimiter.addRule(
-					rateLimitRule,
-					rateLimiterOptions.numRequestsAllowed as number,
-					rateLimiterOptions.intervalTimeInMS as number,
-				);
-			});
-		};
-		routes.map((route) => this.namedRoutes(route, endpoints)).map(addRateLimitRuleToEveryRoute);
 	}
 
 	public async processTwoFactor({
@@ -752,7 +743,7 @@ export class APIClass<TBasePath extends string = '', TOperations extends Record<
 			this.addRateLimiterRuleForRoutes({
 				routes: subpaths,
 				rateLimiterOptions: options.rateLimiterOptions || defaultRateLimiterOptions,
-				endpoints: operations as unknown as string[],
+				endpoints: Object.keys(operations),
 			});
 		}
 		subpaths.forEach((route) => {
@@ -878,11 +869,6 @@ export class APIClass<TBasePath extends string = '', TOperations extends Record<
 					communityRoute(_options as TypedOptions),
 					(operations[method as keyof Operations<TPathPattern, TOptions>] as Record<string, any>).action,
 				);
-				this._routes.push({
-					path: route,
-					options: _options,
-					endpoints: operations[method as keyof Operations<TPathPattern, TOptions>] as unknown as Record<string, string>,
-				});
 			});
 		});
 	}
@@ -915,11 +901,13 @@ export class APIClass<TBasePath extends string = '', TOperations extends Record<
 	}
 
 	public updateRateLimiterDictionaryForRoute(route: string, numRequestsAllowed: number, intervalTimeInMS?: number): void {
-		if (rateLimiterDictionary[route]) {
-			rateLimiterDictionary[route].options.numRequestsAllowed =
-				numRequestsAllowed ?? rateLimiterDictionary[route].options.numRequestsAllowed;
-			rateLimiterDictionary[route].options.intervalTimeInMS = intervalTimeInMS ?? rateLimiterDictionary[route].options.intervalTimeInMS;
-			this.reloadRoutesToRefreshRateLimiter();
+		const entry = this.getRateLimiter(route);
+		if (entry) {
+			setRateLimiterRule(route, {
+				...entry.options,
+				numRequestsAllowed: numRequestsAllowed ?? entry.options.numRequestsAllowed,
+				intervalTimeInMS: intervalTimeInMS ?? entry.options.intervalTimeInMS,
+			});
 		}
 	}
 
